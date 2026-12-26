@@ -1,0 +1,6 @@
+{
+    "antigravityAutoPilot.applyOnStartup": true,
+    "antigravityAutoPilot.dangerousCommandBlocking.customPatterns": [
+        ""
+    ]
+}
