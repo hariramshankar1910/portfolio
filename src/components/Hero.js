@@ -1,39 +1,42 @@
 import React from 'react';
 import { Container, Row, Col, Button, Card, Badge } from 'react-bootstrap';
 
-function HeroSection() {
+function HeroSection({ profile }) {
   return (
     <section className="hero-section" id="home">
       <Container>
-        <Row className="align-items-center">
+        <Row className="align-items-center g-4">
           <Col lg={7}>
             <p className="eyebrow">Hi, I’m</p>
-            <h1>Hariram Shankar.G<span className="text-primary"></span></h1>
-            <p className="hero-copy">
-              .NET Full Stack Developer with 2+ years of experience in C#, .NET Core, Web API, React JS, and SQL Server.
-            </p>
-            <div className="hero-actions">
-              <Button href="#contact" variant="primary" className="me-3">
+            <h1>{profile.name}</h1>
+            <div className="hero-cert-pill mb-3">
+              {profile.certificationBadge}
+            </div>
+            <p className="hero-copy">{profile.heroSummary}</p>
+            <div className="hero-actions d-flex flex-wrap gap-3">
+              <Button href="#contact" variant="primary">
                 Hire Me
               </Button>
               <Button href="#projects" variant="outline-light">
                 View Projects
+              </Button>
+              <Button href="#credentials" variant="outline-light">
+                Certifications
               </Button>
             </div>
           </Col>
           <Col lg={5}>
             <Card className="hero-card shadow-lg border-0">
               <Card.Body>
-                <div className="hero-card-badge">.NET Full Stack Developer</div>
-                <h5>Logistics domain expert</h5>
-                <p className="mb-4">
-                  Experienced in logistics, EDI, BizTalk, and production support across enterprise-grade solutions.
-                </p>
+                <div className="hero-card-badge">{profile.role}</div>
+                <h5>{profile.heroCardTitle}</h5>
+                <p className="mb-4">{profile.heroCardCopy}</p>
                 <div className="d-flex flex-wrap gap-2">
-                  <Badge bg="secondary">C#</Badge>
-                  <Badge bg="secondary">.NET Core</Badge>
-                  <Badge bg="secondary">SQL Server</Badge>
-                  <Badge bg="secondary">React JS</Badge>
+                  {profile.heroBadges.map((badge) => (
+                    <Badge bg="secondary" key={badge}>
+                      {badge}
+                    </Badge>
+                  ))}
                 </div>
               </Card.Body>
             </Card>

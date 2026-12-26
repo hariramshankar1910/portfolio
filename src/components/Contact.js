@@ -7,36 +7,49 @@ function Contact({ contact }) {
 
   return (
     <Section id="contact" title="Contact" subtitle="Let's work together">
-      <Row className="g-4">
+      <Row className="g-4 align-items-stretch">
         <Col md={6}>
-          <div className="contact-card p-4 shadow-sm border-0">
+          <div className="contact-card h-100 p-4 shadow-sm border-0">
             <h3>Get in touch</h3>
             <p className="text-muted">
-              I'm open to new opportunities, collaboration, and freelance work. Send a message and I'll respond as soon as possible.
+              Open to .NET Full Stack Developer roles, enterprise backend/API engineering, and AI-enabled application development.
             </p>
-            <ul className="list-unstyled contact-list">
+            <ul className="list-unstyled contact-list mb-0">
               <li>
-                <strong>Email:</strong>{' '}
+                <strong>Email:</strong>&nbsp;
                 <a href={`mailto:${contact.email}`}>{contact.email}</a>
               </li>
+              {contact.phone && (
+                <li>
+                  <strong>Phone:</strong>&nbsp;
+                  <a href={`tel:${contact.phone.replace(/\s+/g, '')}`}>{contact.phone}</a>
+                </li>
+              )}
               <li>
-                <strong>LinkedIn:</strong>{' '}
+                <strong>LinkedIn:</strong>&nbsp;
                 <a href={contact.linkedInUrl} target="_blank" rel="noopener noreferrer">
                   {contact.linkedInLabel}
                 </a>
               </li>
+              {contact.githubUrl && (
+                <li>
+                  <strong>GitHub:</strong>&nbsp;
+                  <a href={contact.githubUrl} target="_blank" rel="noopener noreferrer">
+                    {contact.githubLabel}
+                  </a>
+                </li>
+              )}
               <li>
-                <strong>Location:</strong> {contact.location}
+                <strong>Location:</strong>&nbsp;{contact.location}
               </li>
             </ul>
           </div>
         </Col>
         <Col md={6}>
-          <div className="contact-banner p-4 shadow-lg border-0">
+          <div className="contact-banner h-100 p-4 shadow-lg border-0">
             <h3>Ready to build something great?</h3>
             <p>
-              Whether you need a portfolio refresh, a product landing page, or a complete web app,
-              I can help deliver an experience your users will enjoy.
+              Whether you need reliable .NET Core APIs, SQL performance tuning, EDI/BizTalk production support, or modern React.js interfaces, I can help deliver robust enterprise software.
             </p>
             <Button href={mailtoLink} variant="light">
               Email Me
