@@ -1,50 +1,74 @@
 import React from 'react';
-import { Container, Row, Col, Button, Card, Badge } from 'react-bootstrap';
+import portIllustration from '../assets/port-illustration.webp';
+import { profile } from '../data/portfolioData';
+import Icon from './Icon';
 
-function HeroSection({ profile }) {
+function Hero() {
   return (
-    <section className="hero-section" id="home">
-      <Container>
-        <Row className="align-items-center g-4">
-          <Col lg={7}>
-            <p className="eyebrow">Hi, I’m</p>
-            <h1>{profile.name}</h1>
-            <div className="hero-cert-pill mb-3">
-              {profile.certificationBadge}
-            </div>
-            <p className="hero-copy">{profile.heroSummary}</p>
-            <div className="hero-actions d-flex flex-wrap gap-3">
-              <Button href="#contact" variant="primary">
-                Hire Me
-              </Button>
-              <Button href="#projects" variant="outline-light">
-                View Projects
-              </Button>
-              <Button href="#credentials" variant="outline-light">
-                Certifications
-              </Button>
-            </div>
-          </Col>
-          <Col lg={5}>
-            <Card className="hero-card shadow-lg border-0">
-              <Card.Body>
-                <div className="hero-card-badge">{profile.role}</div>
-                <h5>{profile.heroCardTitle}</h5>
-                <p className="mb-4">{profile.heroCardCopy}</p>
-                <div className="d-flex flex-wrap gap-2">
-                  {profile.heroBadges.map((badge) => (
-                    <Badge bg="secondary" key={badge}>
-                      {badge}
-                    </Badge>
-                  ))}
-                </div>
-              </Card.Body>
-            </Card>
-          </Col>
-        </Row>
-      </Container>
+    <section className="wrap hero" aria-labelledby="name">
+      <div className="intro">
+        <div className="meta">
+          <span className="open">{profile.availability}</span>
+          <i />
+          <span>
+            <Icon name="pin" />
+            {profile.location}
+          </span>
+        </div>
+        <h1 id="name">{profile.name}</h1>
+        <p className="role">{profile.role}</p>
+        <p className="lead">{profile.lead}</p>
+        <div className="actions">
+          <a className="button primary" href="#projects">
+            <Icon name="grid" />
+            View projects
+          </a>
+          <a className="button" href={`mailto:${profile.email}`}>
+            <Icon name="mail" />
+            Email me
+          </a>
+          <span className="social">
+            <a
+              href={profile.githubUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="GitHub profile"
+              title="GitHub"
+            >
+              <Icon name="github" />
+            </a>
+            <a
+              href={profile.linkedInUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="LinkedIn profile"
+              title="LinkedIn"
+            >
+              <Icon name="linkedin" />
+            </a>
+          </span>
+        </div>
+        <div className="facts">
+          <span>
+            <strong>{profile.experienceSummaryValue}</strong> {profile.experienceSummaryLabel}
+          </span>
+          <i />
+          <a href="#certification">
+            <b className="ms" aria-hidden="true" />
+            {profile.certQuickLabel}
+          </a>
+        </div>
+      </div>
+      <div className="art">
+        <img
+          src={portIllustration}
+          alt="Isometric illustration of port cargo shipping, containers, crane, truck, and warehouse systems"
+          width="1254"
+          height="1254"
+        />
+      </div>
     </section>
   );
 }
 
-export default HeroSection;
+export default Hero;

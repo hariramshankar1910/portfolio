@@ -1,19 +1,26 @@
 import React from 'react';
-import { Row, Col } from 'react-bootstrap';
-import Section from './Section';
-import ExperienceCard from './ExperienceCard';
+import { experiences } from '../data/portfolioData';
 
-function Experience({ experiences }) {
+function Experience() {
   return (
-    <Section id="experience" title="Experience" subtitle="Professional background">
-      <Row className="g-4">
-        {experiences.map((experience) => (
-          <Col key={`${experience.role}-${experience.company}`} md={6}>
-            <ExperienceCard {...experience} />
-          </Col>
+    <section className="wrap split" id="experience">
+      <div>
+        <h2>Experience</h2>
+        <p className="sub">Chennai, India · 2023–2026</p>
+      </div>
+      <div className="timeline">
+        {experiences.map((exp) => (
+          <article key={`${exp.company}-${exp.role}`}>
+            <div>
+              <h3>{exp.role}</h3>
+              <time>{exp.period}</time>
+            </div>
+            <strong>{exp.company}</strong>
+            <p>{exp.description}</p>
+          </article>
         ))}
-      </Row>
-    </Section>
+      </div>
+    </section>
   );
 }
 

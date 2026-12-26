@@ -1,37 +1,21 @@
 import React from 'react';
-import { Badge } from 'react-bootstrap';
-import Section from './Section';
+import { skillGroups } from '../data/portfolioData';
 
-function Skills({ programmingLanguages, skillCategories }) {
+function Skills() {
   return (
-    <Section id="skills" title="Skills" subtitle="Technical Stack & AI Tools">
-      {programmingLanguages && programmingLanguages.length > 0 && (
-        <div className="languages-bar mb-4">
-          <span className="languages-label">Core Languages:</span>
-          <div className="skill-badge-list">
-            {programmingLanguages.map((lang) => (
-              <Badge bg="primary" pill key={lang} className="language-pill">
-                {lang}
-              </Badge>
-            ))}
-          </div>
-        </div>
-      )}
-      <div className="skill-grid">
-        {skillCategories.map((category) => (
-          <div className="skill-card" key={category.category}>
-            <h5>{category.category}</h5>
-            <div className="skill-badge-list">
-              {category.skills.map((skill) => (
-                <Badge bg="secondary" pill key={skill} className="skill-badge">
-                  {skill}
-                </Badge>
-              ))}
-            </div>
+    <section className="wrap split" id="skills">
+      <div>
+        <h2>Technical skills</h2>
+      </div>
+      <dl>
+        {skillGroups.map((group) => (
+          <div key={group.term}>
+            <dt>{group.term}</dt>
+            <dd>{group.description}</dd>
           </div>
         ))}
-      </div>
-    </Section>
+      </dl>
+    </section>
   );
 }
 
