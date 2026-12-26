@@ -5,7 +5,7 @@ import Icon from './Icon';
 
 function Hero() {
   return (
-    <section className="wrap hero" aria-labelledby="name">
+    <section id="home" className="wrap hero" aria-labelledby="name">
       <div className="intro">
         <div className="meta">
           <span className="open">{profile.availability}</span>

@@ -166,14 +166,27 @@ nav,
   font-size: 1.55rem;
   font-weight: 700;
   letter-spacing: -0.06em;
+  transition: color 0.2s ease;
 }
 
 .brand span {
   color: var(--blue);
 }
 
-.brand img {
+.brand img,
+.brand-logo {
+  width: 40px;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
   margin-right: 10px;
+  transition: transform 0.22s ease, filter 0.22s ease;
+}
+
+.brand:hover .brand-logo,
+.brand:focus-visible .brand-logo {
+  transform: translateY(-1px) scale(1.05);
+  filter: drop-shadow(0 4px 10px rgba(22, 79, 217, 0.22));
 }
 
 nav {
@@ -810,6 +823,34 @@ footer a:hover {
   gap: 24px;
 }
 
+.foot-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.foot-brand-link {
+  display: inline-flex;
+  align-items: center;
+}
+
+.footer-logo {
+  width: 28px;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  padding: 3px;
+  border-radius: 7px;
+  background: #ffffff;
+  object-fit: contain;
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.foot-brand-link:hover .footer-logo,
+.foot-brand-link:focus-visible .footer-logo {
+  transform: translateY(-1px) scale(1.05);
+  box-shadow: 0 4px 10px rgba(167, 197, 255, 0.28);
+}
+
 .trace {
   min-height: 54px;
 }
@@ -884,10 +925,11 @@ footer a:hover {
   .brand {
     font-size: 1.3rem;
   }
-  .brand img {
-    width: 31px;
-    height: 31px;
-    margin-right: 7px;
+  .brand img,
+  .brand-logo {
+    width: 32px;
+    height: auto;
+    margin-right: 8px;
   }
   nav {
     gap: 16px;
@@ -1200,9 +1242,11 @@ footer a:hover {
     padding-inline: 10px;
     gap: 6px;
   }
-  .brand img {
-    width: 27px;
-    height: 27px;
+  .brand img,
+  .brand-logo {
+    width: 32px;
+    height: auto;
+    margin-right: 6px;
   }
   .bar {
     gap: 5px;

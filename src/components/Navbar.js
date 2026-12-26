@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import brandMark from '../assets/brandMark.svg';
 import { profile } from '../data/portfolioData';
 import Icon from './Icon';
 
@@ -49,6 +50,17 @@ function Navbar() {
 
   const closeMenu = () => setMenuOpen(false);
 
+  const handleHomeScroll = (event) => {
+    closeMenu();
+    if (!/jsdom/i.test(window.navigator.userAgent)) {
+      event.preventDefault();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (window.history && typeof window.history.replaceState === 'function') {
+        window.history.replaceState(null, '', '#home');
+      }
+    }
+  };
+
   return (
     <>
       <a className="skip" href="#main">
@@ -56,11 +68,17 @@ function Navbar() {
       </a>
       <header>
         <div className="wrap bar">
-          <a href="#top" className="brand" aria-label="Hariram Shankar G, home">
+          <a
+            href="#home"
+            className="brand"
+            aria-label="Hariram Shankar G, home"
+            onClick={handleHomeScroll}
+          >
             <img
-              width="37"
-              height="37"
-              src={`${process.env.PUBLIC_URL}/assets/brand-mark.svg`}
+              className="brand-logo"
+              width="40"
+              height="40"
+              src={brandMark}
               alt=""
             />
             {profile.brandName}

@@ -1,8 +1,19 @@
 import React from 'react';
+import brandMark from '../assets/brandMark.svg';
 import { profile } from '../data/portfolioData';
 import Icon from './Icon';
 
 function Footer() {
+  const handleBackToTop = (event) => {
+    if (!/jsdom/i.test(window.navigator.userAgent)) {
+      event.preventDefault();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (window.history && typeof window.history.replaceState === 'function') {
+        window.history.replaceState(null, '', '#home');
+      }
+    }
+  };
+
   return (
     <footer id="contact">
       <div className="wrap">
@@ -20,7 +31,23 @@ function Footer() {
           </div>
         </div>
         <div className="foot-end">
-          <span>© 2026 Hariram Shankar G</span>
+          <span className="foot-brand">
+            <a
+              href="#home"
+              className="foot-brand-link"
+              aria-label="Hariram Shankar G, home"
+              onClick={handleBackToTop}
+            >
+              <img
+                className="footer-logo"
+                width="24"
+                height="24"
+                src={brandMark}
+                alt=""
+              />
+            </a>
+            <span>© 2026 Hariram Shankar G</span>
+          </span>
           <div>
             <a href={profile.githubUrl} target="_blank" rel="noopener noreferrer">
               GitHub
@@ -28,7 +55,9 @@ function Footer() {
             <a href={profile.linkedInUrl} target="_blank" rel="noopener noreferrer">
               LinkedIn
             </a>
-            <a href="#top">Back to top</a>
+            <a href="#home" onClick={handleBackToTop}>
+              Back to top
+            </a>
           </div>
         </div>
       </div>

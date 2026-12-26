@@ -11,6 +11,13 @@ describe('Hariram Shankar G Portfolio', () => {
     expect(screen.getByText('.NET Full Stack Developer')).toBeInTheDocument();
     expect(screen.getByText('Open to work')).toBeInTheDocument();
 
+    const homeLogos = document.querySelectorAll('img.brand-logo, img.footer-logo');
+    expect(homeLogos).toHaveLength(2);
+    homeLogos.forEach((logo) => {
+      expect(logo).toHaveAttribute('src', expect.stringMatching(/brandMark\.svg/));
+    });
+    expect(document.querySelector('#home')).toBeInTheDocument();
+
     const resumeLink = screen.getByRole('link', { name: /Download résumé/i });
     expect(resumeLink).toHaveAttribute(
       'href',
