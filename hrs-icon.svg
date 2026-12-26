@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="HRS">
+  <rect fill="#071E3E" width="64" height="64" rx="13"/>
+  <path fill="#fff" fill-rule="evenodd" d="M5 11H12V24H22V11H41C53 11 53 30 41 30H38L47 43H38L29 30V46L22 53V31H12V50H5ZM29 17V24H39C44 24 44 17 39 17Z"/>
+  <path fill="#00F2F4" d="M43 33Q45 30 50 30H59V36H51Q48 36 50 39H52C62 39 62 53 52 53H26L32 47H51Q54 47 52 44H50Z"/>
+</svg>
