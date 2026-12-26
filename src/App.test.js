@@ -333,9 +333,9 @@ describe('Hariram Shankar G Portfolio', () => {
     expect(tracker.send).not.toHaveBeenCalled();
   });
 
-  test('renders owner dashboard KPIs, latest visitor details, interactive charts, filters, and retention notice', async () => {
+  test('renders owner dashboard KPIs, daily line graph, source doughnut chart, and two-column latest-first visitor grid without IDs', async () => {
     const samplePayload = {
-      owner: { username: 'hariramshankar1910' },
+      owner: { name: 'Hariram Shankar G' },
       retention: { days: 30, todayIst: '2026-12-26' },
       overview: {
         totalViews: 89,
@@ -344,69 +344,34 @@ describe('Hariram Shankar G Portfolio', () => {
         returningVisitors: 18,
         returningVisitsAllTime: 35,
         activeSessions: 2,
-        totalResumeDownloads: 14,
-        totalContactClicks: 9,
-      },
-      latestVisitor: {
-        visitor_id: 'v_anon_1',
-        first_seen_at: '2026-12-24T05:30:00Z',
-        last_seen_at: '2026-12-26T09:15:00Z',
-        total_visits: 3,
-        last_platform: 'LinkedIn',
-        last_device_type: 'Desktop',
-        last_browser: 'Chrome',
-        last_os: 'Windows',
-        last_duration_seconds: 215,
-        resume_downloads: 1,
-        contact_clicks: 1,
-        projects_viewed: ['warehouse', 'shipping'],
-        authorized_identity: null,
       },
       platformStats: [
-        { platform: 'LinkedIn', views: 41, uniqueVisitors: 26 },
-        { platform: 'Naukri', views: 22, uniqueVisitors: 15 },
+        { platform: 'LinkedIn', views: 34, visitorCount: 22 },
+        { platform: 'Naukri', views: 20, visitorCount: 14 },
+        { platform: 'Google', views: 12, visitorCount: 8 },
+        { platform: 'GitHub', views: 10, visitorCount: 5 },
+        { platform: 'WhatsApp', views: 8, visitorCount: 3 },
+        { platform: 'Instagram', views: 5, visitorCount: 2 },
       ],
       dailySeries: [
-        { date: '2026-12-25', views: 12, uniqueVisitors: 9, returningVisits: 3 },
-        { date: '2026-12-26', views: 19, uniqueVisitors: 14, returningVisits: 5 },
-      ],
-      monthlySeries: [
-        { month: '2026-11', views: 38, uniqueVisitors: 25, returningVisits: 10 },
-        { month: '2026-12', views: 51, uniqueVisitors: 29, returningVisits: 25 },
+        { date: '2026-12-25', views: 12 },
+        { date: '2026-12-26', views: 19 },
       ],
       visitors: [
         {
-          visitor_id: 'v_anon_1',
-          first_seen_at: '2026-12-24T05:30:00Z',
-          last_seen_at: '2026-12-26T09:15:00Z',
-          total_visits: 3,
+          visitor_id: 'v_should_not_appear_1',
+          last_seen_at: '2026-12-26T08:15:00Z',
           last_platform: 'LinkedIn',
-          last_device_type: 'Desktop',
-          last_browser: 'Chrome',
-          last_os: 'Windows',
-          last_duration_seconds: 215,
-          resume_downloads: 1,
-          contact_clicks: 1,
-          projects_viewed: ['warehouse', 'shipping'],
           authorized_identity: null,
         },
         {
-          visitor_id: 'v_oauth_2',
-          first_seen_at: '2026-12-26T06:00:00Z',
-          last_seen_at: '2026-12-26T08:45:00Z',
-          total_visits: 1,
+          visitor_id: 'v_should_not_appear_2',
+          last_seen_at: '2026-12-26T09:45:00Z',
           last_platform: 'Naukri',
-          last_device_type: 'Mobile',
-          last_browser: 'Safari',
-          last_os: 'iOS',
-          last_duration_seconds: 80,
-          resume_downloads: 0,
-          contact_clicks: 1,
-          projects_viewed: ['invoice'],
           authorized_identity: {
+            loginProvider: 'github',
             name: 'Priya Nair',
-            company: 'BlueWave Logistics',
-            publicProfileId: 'priyanair',
+            publicProfileId: 'priyanair_secret_handle',
             avatarUrl: 'https://example.com/avatar.png',
           },
         },
@@ -426,30 +391,52 @@ describe('Hariram Shankar G Portfolio', () => {
     });
 
     expect(screen.getByText('Total Views')).toBeInTheDocument();
-    expect(screen.getByText('Estimated Unique Visitors')).toBeInTheDocument();
+    expect(screen.getByText('Unique Visitors')).toBeInTheDocument();
     expect(screen.getByText(/Today's Visitors \(IST\)/i)).toBeInTheDocument();
     expect(screen.getByText('Returning Visitors')).toBeInTheDocument();
     expect(screen.getByText('Active Sessions')).toBeInTheDocument();
 
-    expect(screen.getAllByText('Anonymous Visitor').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('Priya Nair')).toBeInTheDocument();
-    expect(screen.getByText(/BlueWave Logistics/)).toBeInTheDocument();
-
-    // Switch chart from Daily to Monthly and metric to Unique Visitors
-    fireEvent.click(screen.getByRole('button', { name: 'Monthly' }));
+    // Daily line graph and source doughnut chart
     expect(
-      screen.getByText('Monthly Historical Traffic')
+      screen.getByRole('img', { name: /Daily portfolio views line graph/i })
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Unique Visitors' }));
-    expect(screen.getByRole('img', { name: /monthly uniqueVisitors bar chart/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: /Source-wise visitor counts doughnut chart/i })
+    ).toBeInTheDocument();
 
-    // Trigger platform, search, returning-only, and date filters
+    // Strict two-column grid ordered latest visitor first with zero visible visitor IDs or handles
+    const table = screen.getByRole('table');
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent);
+    expect(headers).toEqual(['Visitor Name', 'Source / Application']);
+
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('Priya Nair');
+    expect(rows[0]).toHaveTextContent('Naukri');
+    expect(rows[0]).not.toHaveTextContent('github');
+    expect(rows[1]).toHaveTextContent('Anonymous');
+    expect(rows[1]).toHaveTextContent('LinkedIn');
+
+    expect(
+      screen.queryByText(/v_should_not_appear|priyanair_secret_handle/i)
+    ).not.toBeInTheDocument();
+
+    // All 6 requested platform icons rendered in legend
+    ['LinkedIn', 'Naukri', 'Google', 'GitHub', 'WhatsApp', 'Instagram'].forEach(
+      (sourceName) => {
+        expect(screen.getAllByText(sourceName).length).toBeGreaterThanOrEqual(1);
+      }
+    );
+
+    // Filter by source, search, and returning only
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('Filter by platform'), {
+      fireEvent.change(screen.getByLabelText('Filter by source'), {
         target: { value: 'LinkedIn' },
       });
       fireEvent.change(screen.getByLabelText('Search visitors'), {
-        target: { value: 'shipping' },
+        target: { value: 'Priya' },
       });
       fireEvent.click(screen.getByLabelText('Returning only'));
     });
@@ -458,14 +445,14 @@ describe('Hariram Shankar G Portfolio', () => {
       expect(adminFetcher).toHaveBeenLastCalledWith(
         expect.objectContaining({
           platform: 'LinkedIn',
-          search: 'shipping',
+          search: 'Priya',
           returningOnly: true,
         })
       );
     });
 
     expect(
-      screen.getByText(/Individual records are retained for 30 days in PostgreSQL/i)
+      screen.getByText(/hide internal tokens\/UUIDs, keep referral sources separate/i)
     ).toBeInTheDocument();
   });
 });

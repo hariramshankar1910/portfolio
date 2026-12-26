@@ -3,81 +3,47 @@ import {
   Activity,
   ArrowLeft,
   Calendar,
-  Clock,
   Eye,
-  FileDown,
   Filter,
   Lock,
   LogOut,
-  Mail,
-  Monitor,
-  MousePointerClick,
+  Radio,
   RefreshCw,
   RotateCcw,
   Search,
   ShieldCheck,
-  Smartphone,
-  Tablet,
   User,
   Users,
 } from 'lucide-react';
 import brandMark from '../assets/brandMark.svg';
 import { useAnalytics } from '../context/AnalyticsContext';
-import { getAnalyticsEndpoint, getPublishableKey } from '../lib/supabaseClient';
+import { getAnalyticsEndpoint, getPublishableKey, supabase } from '../lib/supabaseClient';
 import {
   PLATFORMS,
-  formatDuration,
-  formatIstDateTime,
+  normalizeVisitorRecord,
+  sortVisitorsLatestFirst,
 } from '../utils/analytics';
 import AnalyticsCharts from './AnalyticsCharts';
 import { PlatformBadge, PlatformGlyph } from './PlatformIcon';
 import './AdminDashboard.css';
 
-function DeviceIcon({ deviceType }) {
-  if (deviceType === 'Mobile') return <Smartphone size={14} aria-hidden="true" />;
-  if (deviceType === 'Tablet') return <Tablet size={14} aria-hidden="true" />;
-  return <Monitor size={14} aria-hidden="true" />;
-}
-
-function VisitorIdentityCell({ visitor }) {
-  const identity = visitor?.authorized_identity;
-  if (identity && (identity.name || identity.avatarUrl || identity.publicProfileId)) {
-    return (
-      <div className="adm-visitor-person">
-        {identity.avatarUrl ? (
-          <img
-            src={identity.avatarUrl}
-            alt=""
-            className="adm-avatar-img"
-            width="34"
-            height="34"
-          />
-        ) : (
-          <span className="adm-avatar-anon" aria-hidden="true">
-            <User size={16} />
-          </span>
-        )}
-        <div>
-          <strong>{identity.name || identity.publicProfileId}</strong>
-          <small>
-            {identity.company ? `${identity.company} · ` : ''}
-            {identity.publicProfileId ? `@${identity.publicProfileId} · ` : ''}
-            {visitor.visitor_id}
-          </small>
-        </div>
-      </div>
-    );
-  }
-
+function VisitorNameCell({ visitor }) {
   return (
     <div className="adm-visitor-person">
-      <span className="adm-avatar-anon" aria-hidden="true">
-        <User size={16} />
-      </span>
-      <div>
-        <strong>Anonymous Visitor</strong>
-        <small className="adm-mono">{visitor.visitor_id}</small>
-      </div>
+      {visitor.avatarUrl ? (
+        <img
+          src={visitor.avatarUrl}
+          alt=""
+          className="adm-avatar-img"
+          width="34"
+          height="34"
+        />
+      ) : (
+        <span className="adm-avatar-anon" aria-hidden="true">
+          <User size={16} />
+        </span>
+      )}
+      <strong className="adm-visitor-name">{visitor.displayName}</strong>
     </div>
   );
 }
@@ -95,6 +61,7 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
   const [loading, setLoading] = useState(!initialData && Boolean(session?.access_token));
   const [error, setError] = useState('');
   const [authError, setAuthError] = useState('');
+  const [realtimeLive, setRealtimeLive] = useState(false);
 
   const [range, setRange] = useState('30d');
   const [platformFilter, setPlatformFilter] = useState('ALL');
@@ -103,76 +70,109 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
   const [endDate, setEndDate] = useState('');
   const [returningOnly, setReturningOnly] = useState(false);
 
-  const loadAnalytics = useCallback(async () => {
-    if (adminFetcher) {
-      setLoading(true);
+  const loadAnalytics = useCallback(
+    async ({ silent = false } = {}) => {
+      if (adminFetcher) {
+        if (!silent) setLoading(true);
+        setError('');
+        try {
+          const result = await adminFetcher({
+            range,
+            platform: platformFilter,
+            search: searchQuery,
+            startDate,
+            endDate,
+            returningOnly,
+          });
+          setData(result);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Unable to load analytics');
+        } finally {
+          if (!silent) setLoading(false);
+        }
+        return;
+      }
+
+      if (!session?.access_token) return;
+
+      if (!silent) setLoading(true);
       setError('');
       try {
-        const result = await adminFetcher({
+        const params = new URLSearchParams({
           range,
           platform: platformFilter,
           search: searchQuery,
-          startDate,
-          endDate,
-          returningOnly,
+          returningOnly: String(returningOnly),
         });
-        setData(result);
+        if (startDate) params.set('startDate', startDate);
+        if (endDate) params.set('endDate', endDate);
+
+        const endpoint = `${getAnalyticsEndpoint('analytics-admin')}?${params.toString()}`;
+        const res = await fetch(endpoint, {
+          method: 'GET',
+          headers: {
+            apikey: getPublishableKey(),
+            Authorization: `Bearer ${session.access_token}`,
+          },
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(json?.error || `Request failed (${res.status})`);
+        }
+        setData(json);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unable to load analytics');
+        setError(err instanceof Error ? err.message : 'Unable to fetch analytics');
       } finally {
-        setLoading(false);
+        if (!silent) setLoading(false);
       }
-      return;
-    }
-
-    if (!session?.access_token) return;
-
-    setLoading(true);
-    setError('');
-    try {
-      const params = new URLSearchParams({
-        range,
-        platform: platformFilter,
-        search: searchQuery,
-        returningOnly: String(returningOnly),
-      });
-      if (startDate) params.set('startDate', startDate);
-      if (endDate) params.set('endDate', endDate);
-
-      const endpoint = `${getAnalyticsEndpoint('analytics-admin')}?${params.toString()}`;
-      const res = await fetch(endpoint, {
-        method: 'GET',
-        headers: {
-          apikey: getPublishableKey(),
-          Authorization: `Bearer ${session.access_token}`,
-        },
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(json?.error || `Request failed (${res.status})`);
-      }
-      setData(json);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to fetch analytics');
-    } finally {
-      setLoading(false);
-    }
-  }, [
-    adminFetcher,
-    endDate,
-    platformFilter,
-    range,
-    returningOnly,
-    searchQuery,
-    session?.access_token,
-    startDate,
-  ]);
+    },
+    [
+      adminFetcher,
+      endDate,
+      platformFilter,
+      range,
+      returningOnly,
+      searchQuery,
+      session?.access_token,
+      startDate,
+    ]
+  );
 
   useEffect(() => {
     if (adminFetcher || (!initialData && session?.access_token)) {
       loadAnalytics();
     }
   }, [adminFetcher, initialData, loadAnalytics, session?.access_token]);
+
+  // Real-time Supabase updates triggered via aggregate table signal while individual rows stay owner-only
+  useEffect(() => {
+    if (adminFetcher || !session?.access_token || !supabase) {
+      return undefined;
+    }
+
+    const channel = supabase
+      .channel('admin:analytics-realtime')
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'analytics_summary',
+          filter: 'id=eq.1',
+        },
+        () => {
+          loadAnalytics({ silent: true });
+        }
+      )
+      .subscribe((status) => {
+        setRealtimeLive(status === 'SUBSCRIBED');
+      });
+
+    return () => {
+      setRealtimeLive(false);
+      supabase.removeChannel(channel);
+    };
+  }, [adminFetcher, loadAnalytics, session?.access_token]);
 
   const handleGitHubLogin = async () => {
     setAuthError('');
@@ -185,6 +185,10 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
     }
   };
 
+  const handleTogglePlatform = (platform) => {
+    setPlatformFilter((prev) => (prev === platform ? 'ALL' : platform));
+  };
+
   const resetFilters = () => {
     setRange('30d');
     setPlatformFilter('ALL');
@@ -194,13 +198,10 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
     setReturningOnly(false);
   };
 
-  const maxPlatformViews = useMemo(() => {
-    if (!data?.platformStats?.length) return 1;
-    return Math.max(
-      1,
-      ...data.platformStats.map((entry) => Number(entry.views || 0))
-    );
-  }, [data?.platformStats]);
+  const visitors = useMemo(
+    () => sortVisitorsLatestFirst(data?.visitors ?? []).map(normalizeVisitorRecord),
+    [data?.visitors]
+  );
 
   if (!adminFetcher && !initialData && (authLoading || (!session && !error))) {
     if (authLoading) {
@@ -226,9 +227,9 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
           </div>
           <h1>Portfolio Analytics Vault</h1>
           <p className="adm-sub">
-            Sign in with your verified GitHub account (<code>hariramshankar1910</code>) to view
-            individual visitor insights, active sessions, and referral charts. Authenticated owner
-            visits are automatically excluded from visitor metrics.
+            Sign in with your GitHub owner account to view private portfolio analytics,
+            source-wise breakdowns, and live visitor activity. Public portfolio access stays open
+            without mandatory visitor login.
           </p>
           {authError ? <div className="adm-alert">{authError}</div> : null}
           <div className="adm-auth-actions">
@@ -241,10 +242,6 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
               Back to portfolio
             </button>
           </div>
-          <p className="adm-oauth-note">
-            Requires GitHub OAuth Provider enabled in Supabase Authentication settings with redirect
-            URL <code>{`${window.location.origin}${window.location.pathname}#/admin`}</code>.
-          </p>
         </div>
       </div>
     );
@@ -282,11 +279,7 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
     returningVisitors: 0,
     returningVisitsAllTime: 0,
     activeSessions: 0,
-    totalResumeDownloads: 0,
-    totalContactClicks: 0,
   };
-  const latestVisitor = data?.latestVisitor ?? null;
-  const visitors = data?.visitors ?? [];
   const platformStats = data?.platformStats ?? [];
 
   return (
@@ -307,8 +300,13 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
               <h1>Visitor Analytics Dashboard</h1>
               <p className="adm-topbar-meta">
                 <ShieldCheck size={14} aria-hidden="true" />
-                Owner verified ({data?.owner?.username || 'hariramshankar1910'}) · Your visits
-                excluded
+                Owner Verified · Your visits excluded
+                {realtimeLive ? (
+                  <span className="adm-realtime-pill">
+                    <Radio size={12} aria-hidden="true" />
+                    Realtime live
+                  </span>
+                ) : null}
               </p>
             </div>
           </div>
@@ -316,7 +314,7 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
             <button
               type="button"
               className="adm-btn-outline"
-              onClick={loadAnalytics}
+              onClick={() => loadAnalytics()}
               disabled={loading}
             >
               <RefreshCw size={15} className={loading ? 'adm-spin' : undefined} aria-hidden="true" />
@@ -345,7 +343,7 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
               <strong className="adm-kpi-value">
                 {overview.totalViews.toLocaleString('en-IN')}
               </strong>
-              <small>Permanent cumulative count</small>
+              <small>Real-time cumulative count</small>
             </div>
           </article>
 
@@ -354,11 +352,11 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
               <Users size={20} aria-hidden="true" />
             </div>
             <div>
-              <span className="adm-kpi-label">Estimated Unique Visitors</span>
+              <span className="adm-kpi-label">Unique Visitors</span>
               <strong className="adm-kpi-value">
                 {overview.estimatedUniqueVisitors.toLocaleString('en-IN')}
               </strong>
-              <small>Distinct anonymous browsers</small>
+              <small>Distinct browsers</small>
             </div>
           </article>
 
@@ -397,170 +395,25 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
               <strong className="adm-kpi-value">
                 {overview.activeSessions.toLocaleString('en-IN')}
               </strong>
-              <small>Heartbeat within 3 minutes</small>
+              <small>Active in last 3 minutes</small>
             </div>
           </article>
         </section>
 
-        <div className="adm-secondary-pills">
-          <span>
-            <FileDown size={15} aria-hidden="true" />
-            Resume downloads: <strong>{overview.totalResumeDownloads.toLocaleString('en-IN')}</strong>
-          </span>
-          <span>
-            <MousePointerClick size={15} aria-hidden="true" />
-            Contact clicks: <strong>{overview.totalContactClicks.toLocaleString('en-IN')}</strong>
-          </span>
-          <span>
-            <Clock size={15} aria-hidden="true" />
-            Retention: <strong>30 days individual · Historical aggregates preserved</strong>
-          </span>
-        </div>
-
-        <div className="adm-split-grid">
-          <section className="adm-card" aria-label="Latest visitor details">
-            <div className="adm-card-head">
-              <div>
-                <h3>Latest Visitor Details</h3>
-                <p className="adm-sub">Most recent non-owner visitor session in IST</p>
-              </div>
-              {latestVisitor ? (
-                <span
-                  className={
-                    latestVisitor.total_visits > 1 ? 'adm-pill adm-pill-cyan' : 'adm-pill'
-                  }
-                >
-                  {latestVisitor.total_visits > 1 ? 'Returning' : 'New Browser'}
-                </span>
-              ) : null}
-            </div>
-
-            {latestVisitor ? (
-              <div className="adm-latest-body">
-                <div className="adm-latest-header">
-                  <VisitorIdentityCell visitor={latestVisitor} />
-                  <PlatformBadge platform={latestVisitor.last_platform} />
-                </div>
-
-                <div className="adm-detail-grid">
-                  <div>
-                    <span>Device &amp; OS</span>
-                    <strong>
-                      <DeviceIcon deviceType={latestVisitor.last_device_type} />
-                      {latestVisitor.last_device_type} · {latestVisitor.last_os}
-                    </strong>
-                  </div>
-                  <div>
-                    <span>Browser</span>
-                    <strong>{latestVisitor.last_browser}</strong>
-                  </div>
-                  <div>
-                    <span>Total Visits</span>
-                    <strong>{latestVisitor.total_visits}</strong>
-                  </div>
-                  <div>
-                    <span>Last Duration</span>
-                    <strong>{formatDuration(latestVisitor.last_duration_seconds)}</strong>
-                  </div>
-                  <div>
-                    <span>First Visit (IST)</span>
-                    <strong>{formatIstDateTime(latestVisitor.first_seen_at)}</strong>
-                  </div>
-                  <div>
-                    <span>Last Visited (IST)</span>
-                    <strong>{formatIstDateTime(latestVisitor.last_seen_at)}</strong>
-                  </div>
-                  <div>
-                    <span>Resume Activity</span>
-                    <strong>
-                      <FileDown size={14} aria-hidden="true" />
-                      {latestVisitor.resume_downloads} download(s)
-                    </strong>
-                  </div>
-                  <div>
-                    <span>Contact Clicks</span>
-                    <strong>
-                      <Mail size={14} aria-hidden="true" />
-                      {latestVisitor.contact_clicks} click(s)
-                    </strong>
-                  </div>
-                </div>
-
-                <div className="adm-projects-row">
-                  <span>Projects viewed:</span>
-                  {Array.isArray(latestVisitor.projects_viewed) &&
-                  latestVisitor.projects_viewed.length > 0 ? (
-                    latestVisitor.projects_viewed.map((proj) => (
-                      <span key={proj} className="adm-tag">
-                        {proj}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="adm-muted">None recorded yet</span>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="adm-empty">No visitor sessions recorded yet.</div>
-            )}
-          </section>
-
-          <section className="adm-card" aria-label="Platform analytics">
-            <div className="adm-card-head">
-              <div>
-                <h3>Platform-Wise Analytics</h3>
-                <p className="adm-sub">Detected automatically via referrer &amp; UTM parameters</p>
-              </div>
-            </div>
-
-            {platformStats.length === 0 ? (
-              <div className="adm-empty">No referral platform traffic in this period.</div>
-            ) : (
-              <ul className="adm-platform-list">
-                {platformStats.map((entry) => {
-                  const pct = Math.round((Number(entry.views || 0) / maxPlatformViews) * 100);
-                  const active = platformFilter === entry.platform;
-                  return (
-                    <li key={entry.platform}>
-                      <button
-                        type="button"
-                        className={active ? 'adm-platform-row is-active' : 'adm-platform-row'}
-                        onClick={() =>
-                          setPlatformFilter((prev) =>
-                            prev === entry.platform ? 'ALL' : entry.platform
-                          )
-                        }
-                      >
-                        <div className="adm-platform-top">
-                          <PlatformBadge platform={entry.platform} />
-                          <span className="adm-platform-nums">
-                            <strong>{entry.views.toLocaleString('en-IN')}</strong> views ·{' '}
-                            {entry.uniqueVisitors.toLocaleString('en-IN')} unique
-                          </span>
-                        </div>
-                        <div className="adm-progress-track" aria-hidden="true">
-                          <div className="adm-progress-fill" style={{ width: `${pct}%` }} />
-                        </div>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        </div>
-
         <AnalyticsCharts
           dailySeries={data?.dailySeries ?? []}
-          monthlySeries={data?.monthlySeries ?? []}
+          platformStats={platformStats}
+          activePlatform={platformFilter}
+          onSelectPlatform={handleTogglePlatform}
         />
 
-        <section className="adm-card" aria-label="Individual visitor history">
+        <section className="adm-card" aria-label="Visitor directory">
           <div className="adm-card-head adm-history-head">
             <div>
-              <h3>Individual Visitor History (30-Day Window)</h3>
+              <h3>Recent Visitors</h3>
               <p className="adm-sub">
-                Filter by anonymous visitor ID, referral platform, browser, OS, or IST dates
+                Latest visitors shown first · Authorized names appear when permitted, otherwise
+                Anonymous
               </p>
             </div>
             <div className="adm-range-pills" role="group" aria-label="Quick date range">
@@ -589,7 +442,7 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search visitor ID, browser, OS, project, company…"
+                placeholder="Search visitor name or source…"
                 aria-label="Search visitors"
               />
             </label>
@@ -599,9 +452,9 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
               <select
                 value={platformFilter}
                 onChange={(e) => setPlatformFilter(e.target.value)}
-                aria-label="Filter by platform"
+                aria-label="Filter by source"
               >
-                <option value="ALL">All platforms</option>
+                <option value="ALL">All sources</option>
                 {PLATFORMS.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.label}
@@ -644,73 +497,21 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
             <div className="adm-empty">No visitor records match the current filters.</div>
           ) : (
             <div className="adm-table-wrap">
-              <table className="adm-table">
+              <table className="adm-table adm-visitor-table">
                 <thead>
                   <tr>
-                    <th>Visitor</th>
-                    <th>Source</th>
-                    <th>Device / Browser / OS</th>
-                    <th>Visits</th>
-                    <th>Duration</th>
-                    <th>Last Visited (IST)</th>
-                    <th>Activity</th>
+                    <th scope="col">Visitor Name</th>
+                    <th scope="col">Source / Application</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {visitors.map((visitor) => (
-                    <tr key={visitor.visitor_id}>
+                  {visitors.map((visitor, index) => (
+                    <tr key={`visitor-row-${index}`}>
                       <td>
-                        <VisitorIdentityCell visitor={visitor} />
+                        <VisitorNameCell visitor={visitor} />
                       </td>
                       <td>
-                        <PlatformBadge platform={visitor.last_platform} />
-                      </td>
-                      <td>
-                        <div className="adm-env-cell">
-                          <span>
-                            <DeviceIcon deviceType={visitor.last_device_type} />
-                            {visitor.last_device_type}
-                          </span>
-                          <small>
-                            {visitor.last_browser} · {visitor.last_os}
-                          </small>
-                        </div>
-                      </td>
-                      <td>
-                        <span
-                          className={
-                            visitor.total_visits > 1 ? 'adm-pill adm-pill-cyan' : 'adm-pill'
-                          }
-                        >
-                          {visitor.total_visits} ({visitor.total_visits > 1 ? 'Returning' : 'New'})
-                        </span>
-                      </td>
-                      <td>{formatDuration(visitor.last_duration_seconds)}</td>
-                      <td>
-                        <div>{formatIstDateTime(visitor.last_seen_at)}</div>
-                        <small className="adm-muted">
-                          First: {formatIstDateTime(visitor.first_seen_at)}
-                        </small>
-                      </td>
-                      <td>
-                        <div className="adm-activity-cell">
-                          <span>
-                            <FileDown size={13} aria-hidden="true" /> {visitor.resume_downloads}
-                          </span>
-                          <span>
-                            <Mail size={13} aria-hidden="true" /> {visitor.contact_clicks}
-                          </span>
-                          {Array.isArray(visitor.projects_viewed) &&
-                          visitor.projects_viewed.length > 0 ? (
-                            <div className="adm-activity-tags">
-                              {visitor.projects_viewed.map((proj) => (
-                                <span key={proj} className="adm-tag">
-                                  {proj}
-                                </span>
-                              ))}
-                            </div>
-                          ) : null}
-                        </div>
+                        <PlatformBadge platform={visitor.referralSource} />
                       </td>
                     </tr>
                   ))}
@@ -722,11 +523,11 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
 
         <footer className="adm-privacy-footer">
           <p>
-            <strong>Privacy &amp; Retention Notice:</strong> Visitor tracking assigns a random
-            anonymous browser ID without intrusive fingerprinting or mandatory login. Individual
-            records are retained for 30 days in PostgreSQL and automatically pruned daily, while
-            aggregate historical metrics are preserved permanently. All dates use Indian Standard
-            Time (Asia/Kolkata).
+            <strong>Privacy &amp; Security Notice:</strong> Visitor access requires no mandatory
+            login or registration. Individual visitor records remain owner-only, hide internal
+            tokens/UUIDs, keep referral sources separate from OAuth login providers, retain records
+            for 30 days in PostgreSQL while preserving aggregate totals, and sync in real time over
+            Supabase Realtime.
           </p>
         </footer>
       </main>

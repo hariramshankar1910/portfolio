@@ -34,6 +34,24 @@ function jsonResponse(payload: unknown, status = 200) {
   });
 }
 
+function sanitizeVisitorRow(row: Record<string, unknown>) {
+  const identity = (row.authorized_identity ?? null) as Record<string, unknown> | null;
+  const rawName = typeof identity?.name === 'string' ? identity.name.trim() : '';
+  const displayName = rawName || 'Anonymous';
+  const avatarUrl =
+    rawName && typeof identity?.avatarUrl === 'string' && identity.avatarUrl.trim()
+      ? identity.avatarUrl.trim()
+      : null;
+
+  return {
+    displayName,
+    avatarUrl,
+    referralSource: String(row.last_platform ?? 'Direct'),
+    lastSeenAt: typeof row.last_seen_at === 'string' ? row.last_seen_at : null,
+    totalVisits: Number(row.total_visits ?? 1),
+  };
+}
+
 function toIstDateString(date: Date) {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Kolkata',
@@ -142,7 +160,6 @@ Deno.serve(async (req: Request) => {
       todayMarkersRes,
       activeSessionsRes,
       visitorsRes,
-      recentSessionsRes,
       dailyStatsRes,
       allDailyStatsRes,
     ] = await Promise.all([
@@ -158,27 +175,22 @@ Deno.serve(async (req: Request) => {
         .gte('last_heartbeat_at', activeCutoffIso),
       supabaseAdmin
         .from('analytics_visitors')
-        .select('*')
+        .select(
+          'last_seen_at, total_visits, last_platform, authorized_identity, projects_viewed'
+        )
         .eq('is_owner_excluded', false)
         .gte('last_seen_at', cutoff30dIso)
         .order('last_seen_at', { ascending: false })
         .limit(500),
       supabaseAdmin
-        .from('analytics_sessions')
-        .select('*')
-        .eq('is_owner', false)
-        .gte('started_at', cutoff30dIso)
-        .order('started_at', { ascending: false })
-        .limit(200),
-      supabaseAdmin
         .from('analytics_daily_stats')
-        .select('*')
+        .select('stat_date, platform, views, unique_visitors, returning_visits')
         .gte('stat_date', effectiveStart)
         .lte('stat_date', effectiveEnd)
         .order('stat_date', { ascending: true }),
       supabaseAdmin
         .from('analytics_daily_stats')
-        .select('*')
+        .select('stat_date, platform, views, unique_visitors, returning_visits')
         .order('stat_date', { ascending: true }),
     ]);
 
@@ -195,52 +207,30 @@ Deno.serve(async (req: Request) => {
       (v) => Number(v.total_visits) > 1
     ).length;
 
-    const filteredVisitors = allVisitors.filter((v) => {
-      if (platformFilter !== 'ALL' && v.last_platform !== platformFilter) return false;
-      if (returningOnly && Number(v.total_visits) <= 1) return false;
-      const visitIstDate = toIstDateString(new Date(v.last_seen_at));
-      if (visitIstDate < effectiveStart || visitIstDate > effectiveEnd) return false;
-      if (search) {
-        const identity = (v.authorized_identity ?? {}) as Record<string, unknown>;
-        const haystack = [
-          v.visitor_id,
-          v.last_platform,
-          v.last_browser,
-          v.last_os,
-          v.last_device_type,
-          ...(Array.isArray(v.projects_viewed) ? v.projects_viewed : []),
-          String(identity.name ?? ''),
-          String(identity.company ?? ''),
-          String(identity.publicProfileId ?? ''),
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(search)) return false;
-      }
-      return true;
-    });
-
-    const filteredSessions = (recentSessionsRes.data ?? []).filter((s) => {
-      if (platformFilter !== 'ALL' && s.platform !== platformFilter) return false;
-      if (returningOnly && !s.is_returning) return false;
-      const sDate = toIstDateString(new Date(s.started_at));
-      if (sDate < effectiveStart || sDate > effectiveEnd) return false;
-      if (search) {
-        const haystack = [
-          s.visitor_id,
-          s.platform,
-          s.browser,
-          s.os,
-          s.device_type,
-          s.referrer_host ?? '',
-          s.utm_source ?? '',
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(search)) return false;
-      }
-      return true;
-    });
+    const filteredVisitors = allVisitors
+      .filter((v) => {
+        if (platformFilter !== 'ALL' && v.last_platform !== platformFilter) return false;
+        if (returningOnly && Number(v.total_visits) <= 1) return false;
+        const visitIstDate = toIstDateString(new Date(v.last_seen_at));
+        if (visitIstDate < effectiveStart || visitIstDate > effectiveEnd) return false;
+        if (search) {
+          const identity = (v.authorized_identity ?? {}) as Record<string, unknown>;
+          const displayName =
+            typeof identity.name === 'string' && identity.name.trim()
+              ? identity.name.trim()
+              : 'Anonymous';
+          const haystack = [
+            displayName,
+            v.last_platform,
+            ...(Array.isArray(v.projects_viewed) ? v.projects_viewed : []),
+          ]
+            .join(' ')
+            .toLowerCase();
+          if (!haystack.includes(search)) return false;
+        }
+        return true;
+      })
+      .map((row) => sanitizeVisitorRow(row));
 
     // Aggregate platform breakdown across selected range (using historical daily stats)
     const platformTotals = new Map<
@@ -335,20 +325,29 @@ Deno.serve(async (req: Request) => {
       mEntry.returningVisits += Number(row.returning_visits ?? 0);
     }
 
-    const platformStats = Array.from(platformTotals.values()).sort(
-      (a, b) => b.views - a.views
-    );
+    const sourceVisitorCounts = new Map<string, number>();
+    for (const v of allVisitors) {
+      const visitIstDate = toIstDateString(new Date(v.last_seen_at));
+      if (visitIstDate < effectiveStart || visitIstDate > effectiveEnd) continue;
+      const pName = String(v.last_platform ?? 'Direct');
+      sourceVisitorCounts.set(pName, (sourceVisitorCounts.get(pName) ?? 0) + 1);
+    }
+
+    const platformStats = Array.from(platformTotals.values())
+      .map((entry) => ({
+        ...entry,
+        visitorCount: sourceVisitorCounts.get(entry.platform) ?? entry.uniqueVisitors,
+      }))
+      .sort((a, b) => b.visitorCount - a.visitorCount || b.views - a.views);
 
     return jsonResponse({
       owner: {
-        username: ghUsername || OWNER_GITHUB_USERNAME,
         name:
           (typeof ghData.name === 'string' && ghData.name) ||
           (typeof fullUser.user_metadata?.full_name === 'string' &&
             fullUser.user_metadata.full_name) ||
           'Hariram Shankar G',
         avatarUrl: typeof ghData.avatar_url === 'string' ? ghData.avatar_url : null,
-        email: fullUser.email ?? null,
       },
       overview: {
         totalViews: Number(summary.total_views ?? 0),
@@ -360,12 +359,10 @@ Deno.serve(async (req: Request) => {
         totalResumeDownloads: Number(summary.total_resume_downloads ?? 0),
         totalContactClicks: Number(summary.total_contact_clicks ?? 0),
       },
-      latestVisitor: allVisitors[0] ?? null,
       platformStats,
       dailySeries,
       monthlySeries: Array.from(monthlyMap.values()),
       visitors: filteredVisitors,
-      recentSessions: filteredSessions,
       retention: {
         retentionDays: 30,
         aggregatePreserved: true,

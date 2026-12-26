@@ -1,197 +1,175 @@
 import React, { useMemo, useState } from 'react';
-import { BarChart3 } from 'lucide-react';
-import { formatIstShortDate, formatMonthLabel } from '../utils/analytics';
+import { PieChart, TrendingUp } from 'lucide-react';
+import { PLATFORMS, formatIstShortDate } from '../utils/analytics';
+import { PlatformGlyph } from './PlatformIcon';
 
-const METRIC_OPTIONS = [
-  { key: 'views', label: 'Views' },
-  { key: 'uniqueVisitors', label: 'Unique Visitors' },
-  { key: 'returningVisits', label: 'Returning' },
-];
+const PLATFORM_COLOR_MAP = Object.fromEntries(PLATFORMS.map((p) => [p.id, p.color]));
 
-export default function AnalyticsCharts({ dailySeries = [], monthlySeries = [] }) {
-  const [granularity, setGranularity] = useState('daily');
-  const [metric, setMetric] = useState('views');
+function DailyViewsLineGraph({ dailySeries = [] }) {
   const [hoveredIndex, setHoveredIndex] = useState(null);
 
-  const items = useMemo(() => {
-    if (granularity === 'monthly') {
-      return monthlySeries.map((row) => ({
-        key: row.month,
-        label: formatMonthLabel(row.month),
-        shortLabel: formatMonthLabel(row.month),
-        views: Number(row.views ?? 0),
-        uniqueVisitors: Number(row.uniqueVisitors ?? 0),
-        returningVisits: Number(row.returningVisits ?? 0),
-      }));
-    }
-    return dailySeries.map((row) => ({
-      key: row.date,
-      label: `${formatIstShortDate(row.date)} (IST)`,
-      shortLabel: formatIstShortDate(row.date),
-      views: Number(row.views ?? 0),
-      uniqueVisitors: Number(row.uniqueVisitors ?? 0),
-      returningVisits: Number(row.returningVisits ?? 0),
-    }));
-  }, [dailySeries, granularity, monthlySeries]);
+  const items = useMemo(
+    () =>
+      dailySeries.map((row) => ({
+        key: row.date,
+        label: `${formatIstShortDate(row.date)} (IST)`,
+        shortLabel: formatIstShortDate(row.date),
+        views: Math.max(0, Number(row.views ?? 0)),
+      })),
+    [dailySeries]
+  );
 
   const maxValue = useMemo(() => {
-    const rawMax = items.reduce((max, item) => Math.max(max, item[metric] || 0), 0);
+    const rawMax = items.reduce((max, item) => Math.max(max, item.views), 0);
     return Math.max(rawMax, 1);
-  }, [items, metric]);
+  }, [items]);
 
   const activeItem =
     hoveredIndex !== null && items[hoveredIndex]
       ? items[hoveredIndex]
       : items[items.length - 1] ?? null;
 
-  const chartHeight = 220;
-  const padTop = 18;
+  const chartHeight = 230;
+  const padTop = 22;
   const padBottom = 34;
-  const padX = 20;
+  const padLeft = 36;
+  const padRight = 22;
   const innerHeight = chartHeight - padTop - padBottom;
-  const barSlotWidth = items.length > 0 ? Math.max(26, Math.min(54, 720 / items.length)) : 40;
-  const chartWidth = Math.max(640, padX * 2 + items.length * barSlotWidth);
+  const slotWidth = items.length > 1 ? Math.max(24, Math.min(48, 560 / (items.length - 1))) : 80;
+  const chartWidth = Math.max(540, padLeft + padRight + Math.max(1, items.length - 1) * slotWidth);
+  const innerWidth = chartWidth - padLeft - padRight;
   const labelStride = items.length > 18 ? 4 : items.length > 10 ? 2 : 1;
 
+  const points = useMemo(() => {
+    if (items.length === 0) return [];
+    return items.map((item, idx) => {
+      const x =
+        items.length === 1
+          ? padLeft + innerWidth / 2
+          : padLeft + (idx / (items.length - 1)) * innerWidth;
+      const y = padTop + innerHeight * (1 - item.views / maxValue);
+      return { ...item, x, y, idx };
+    });
+  }, [innerHeight, innerWidth, items, maxValue]);
+
+  const polylinePoints = points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const baselineY = padTop + innerHeight;
+  const areaPath =
+    points.length > 0
+      ? `M ${points[0].x.toFixed(1)} ${baselineY.toFixed(1)} L ${points
+          .map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+          .join(' L ')} L ${points[points.length - 1].x.toFixed(1)} ${baselineY.toFixed(1)} Z`
+      : '';
+
   return (
-    <section className="adm-card adm-chart-card" aria-label="Traffic timeline chart">
-      <div className="adm-card-head adm-chart-head">
+    <section className="adm-card adm-chart-card" aria-label="Daily portfolio views chart">
+      <div className="adm-card-head">
         <div>
           <h3>
-            <BarChart3 size={18} aria-hidden="true" />
-            {granularity === 'daily' ? 'Daily Portfolio Traffic (IST)' : 'Monthly Historical Traffic'}
+            <TrendingUp size={18} aria-hidden="true" />
+            Daily Portfolio Views
           </h3>
-          <p className="adm-sub">
-            {granularity === 'daily'
-              ? 'Day-by-day views & visitors aligned to Indian Standard Time'
-              : 'Permanent monthly aggregates preserved beyond the 30-day session log'}
-          </p>
+          <p className="adm-sub">Daily view trend aligned to Indian Standard Time</p>
         </div>
-        <div className="adm-chart-controls">
-          <div className="adm-segmented" role="group" aria-label="Chart granularity">
-            <button
-              type="button"
-              className={granularity === 'daily' ? 'is-active' : undefined}
-              onClick={() => {
-                setGranularity('daily');
-                setHoveredIndex(null);
-              }}
-            >
-              Daily
-            </button>
-            <button
-              type="button"
-              className={granularity === 'monthly' ? 'is-active' : undefined}
-              onClick={() => {
-                setGranularity('monthly');
-                setHoveredIndex(null);
-              }}
-            >
-              Monthly
-            </button>
+        {activeItem ? (
+          <div className="adm-line-pill" aria-live="polite">
+            <strong>{activeItem.label}</strong>
+            <span>{activeItem.views.toLocaleString('en-IN')} views</span>
           </div>
-          <div className="adm-segmented" role="group" aria-label="Chart metric">
-            {METRIC_OPTIONS.map((opt) => (
-              <button
-                key={opt.key}
-                type="button"
-                className={metric === opt.key ? 'is-active' : undefined}
-                onClick={() => setMetric(opt.key)}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        ) : null}
       </div>
 
-      {activeItem ? (
-        <div className="adm-chart-readout" aria-live="polite">
-          <strong>{activeItem.label}</strong>
-          <span>Views: {activeItem.views.toLocaleString('en-IN')}</span>
-          <span>Unique: {activeItem.uniqueVisitors.toLocaleString('en-IN')}</span>
-          <span>Returning: {activeItem.returningVisits.toLocaleString('en-IN')}</span>
-        </div>
-      ) : null}
-
-      {items.length === 0 ? (
-        <div className="adm-empty">No chart data recorded for the selected date range yet.</div>
+      {points.length === 0 ? (
+        <div className="adm-empty">No daily view history recorded for this range yet.</div>
       ) : (
         <div className="adm-chart-scroll">
           <svg
-            className="adm-svg-chart"
+            className="adm-svg-chart adm-line-svg"
             viewBox={`0 0 ${chartWidth} ${chartHeight}`}
             role="img"
-            aria-label={`${granularity} ${metric} bar chart`}
+            aria-label="Daily portfolio views line graph"
           >
             <defs>
-              <linearGradient id="hrsBarGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#00f2f4" />
-                <stop offset="45%" stopColor="#164fd9" />
-                <stop offset="100%" stopColor="#0c2b59" />
+              <linearGradient id="hrsLineAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#164fd9" stopOpacity="0.24" />
+                <stop offset="65%" stopColor="#00f2f4" stopOpacity="0.08" />
+                <stop offset="100%" stopColor="#00f2f4" stopOpacity="0" />
+              </linearGradient>
+              <linearGradient id="hrsLineStrokeGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor="#164fd9" />
+                <stop offset="100%" stopColor="#00b4d8" />
               </linearGradient>
             </defs>
 
-            {[0, 0.25, 0.5, 0.75, 1].map((tick) => {
+            {[0, 0.5, 1].map((tick) => {
               const y = padTop + innerHeight * (1 - tick);
+              const val = Math.round(maxValue * tick);
               return (
-                <line
-                  key={tick}
-                  x1={padX}
-                  x2={chartWidth - padX}
-                  y1={y}
-                  y2={y}
-                  stroke="#e2e8f0"
-                  strokeDasharray={tick === 0 ? undefined : '4 4'}
-                  strokeWidth="1"
-                />
+                <g key={tick}>
+                  <line
+                    x1={padLeft}
+                    x2={chartWidth - padRight}
+                    y1={y}
+                    y2={y}
+                    stroke="#e2e8f0"
+                    strokeDasharray={tick === 0 ? undefined : '4 4'}
+                    strokeWidth="1"
+                  />
+                  <text
+                    x={padLeft - 8}
+                    y={y + 4}
+                    textAnchor="end"
+                    fontSize="11"
+                    fill="#64748b"
+                  >
+                    {val}
+                  </text>
+                </g>
               );
             })}
 
-            {items.map((item, idx) => {
-              const val = item[metric] || 0;
-              const barWidth = Math.max(10, Math.min(28, barSlotWidth * 0.6));
-              const cx = padX + idx * barSlotWidth + barSlotWidth / 2;
-              const rawBarHeight = (val / maxValue) * innerHeight;
-              const barHeight = val > 0 ? Math.max(4, rawBarHeight) : 2;
-              const y = padTop + innerHeight - barHeight;
-              const isSelected = hoveredIndex === idx;
+            {areaPath ? <path d={areaPath} fill="url(#hrsLineAreaGrad)" /> : null}
 
+            {points.length > 1 ? (
+              <polyline
+                fill="none"
+                stroke="url(#hrsLineStrokeGrad)"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                points={polylinePoints}
+              />
+            ) : null}
+
+            {points.map((pt) => {
+              const active = hoveredIndex === pt.idx;
               return (
                 <g
-                  key={item.key}
-                  className="adm-bar-group"
+                  key={pt.key}
+                  className="adm-point-group"
                   tabIndex={0}
-                  onMouseEnter={() => setHoveredIndex(idx)}
-                  onFocus={() => setHoveredIndex(idx)}
+                  onMouseEnter={() => setHoveredIndex(pt.idx)}
+                  onFocus={() => setHoveredIndex(pt.idx)}
                   onMouseLeave={() => setHoveredIndex(null)}
                 >
-                  <rect
-                    x={padX + idx * barSlotWidth}
-                    y={padTop}
-                    width={barSlotWidth}
-                    height={innerHeight + padBottom}
-                    fill={isSelected ? 'rgba(22, 79, 217, 0.06)' : 'transparent'}
-                    rx="6"
+                  <circle cx={pt.x} cy={pt.y} r="14" fill="transparent" />
+                  <circle
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={active ? 6 : 4}
+                    fill={active ? '#00f2f4' : '#164fd9'}
+                    stroke="#ffffff"
+                    strokeWidth="2"
                   />
-                  <rect
-                    x={cx - barWidth / 2}
-                    y={y}
-                    width={barWidth}
-                    height={barHeight}
-                    rx="5"
-                    fill={val > 0 ? 'url(#hrsBarGrad)' : '#dce6f4'}
-                    opacity={hoveredIndex === null || isSelected ? 1 : 0.7}
-                  />
-                  {idx % labelStride === 0 || idx === items.length - 1 ? (
+                  {pt.idx % labelStride === 0 || pt.idx === points.length - 1 ? (
                     <text
-                      x={cx}
+                      x={pt.x}
                       y={chartHeight - 10}
                       textAnchor="middle"
                       fontSize="11"
                       fill="#475569"
                     >
-                      {item.shortLabel}
+                      {pt.shortLabel}
                     </text>
                   ) : null}
                 </g>
@@ -201,5 +179,169 @@ export default function AnalyticsCharts({ dailySeries = [], monthlySeries = [] }
         </div>
       )}
     </section>
+  );
+}
+
+function SourceDoughnutChart({ platformStats = [], activePlatform = 'ALL', onSelectPlatform }) {
+  const [hoveredSource, setHoveredSource] = useState(null);
+
+  const slices = useMemo(() => {
+    const normalized = platformStats
+      .map((entry) => ({
+        platform: String(entry.platform || 'Direct'),
+        count: Number(entry.visitorCount ?? entry.uniqueVisitors ?? entry.views ?? 0),
+        views: Number(entry.views ?? 0),
+      }))
+      .filter((entry) => entry.count > 0 || entry.views > 0);
+
+    const total = normalized.reduce((sum, item) => sum + (item.count || item.views), 0);
+    if (total === 0) return { total: 0, items: [] };
+
+    const radius = 64;
+    const circumference = 2 * Math.PI * radius;
+    let cumulative = 0;
+
+    const items = normalized.map((entry) => {
+      const value = entry.count || entry.views;
+      const ratio = value / total;
+      const dashLength = ratio * circumference;
+      const dashOffset = -cumulative * circumference;
+      cumulative += ratio;
+
+      return {
+        ...entry,
+        value,
+        percent: Math.round(ratio * 100),
+        color: PLATFORM_COLOR_MAP[entry.platform] || '#64748b',
+        radius,
+        circumference,
+        dashArray: `${Math.max(0, dashLength - 2)} ${circumference}`,
+        dashOffset,
+      };
+    });
+
+    return { total, items };
+  }, [platformStats]);
+
+  const highlighted =
+    slices.items.find((item) => item.platform === hoveredSource) ||
+    slices.items.find((item) => item.platform === activePlatform) ||
+    null;
+
+  return (
+    <section className="adm-card adm-chart-card" aria-label="Source-wise visitor doughnut chart">
+      <div className="adm-card-head">
+        <div>
+          <h3>
+            <PieChart size={18} aria-hidden="true" />
+            Visitors by Source
+          </h3>
+          <p className="adm-sub">Detected automatically via referrer &amp; UTM parameters</p>
+        </div>
+      </div>
+
+      {slices.items.length === 0 ? (
+        <div className="adm-empty">No referral source activity recorded in this period.</div>
+      ) : (
+        <div className="adm-doughnut-layout">
+          <div className="adm-doughnut-wrap">
+            <svg
+              className="adm-doughnut-svg"
+              viewBox="0 0 180 180"
+              role="img"
+              aria-label="Source-wise visitor counts doughnut chart"
+            >
+              <circle
+                cx="90"
+                cy="90"
+                r="64"
+                fill="none"
+                stroke="#e8eff9"
+                strokeWidth="24"
+              />
+              {slices.items.map((slice) => {
+                const isSelected =
+                  hoveredSource === slice.platform || activePlatform === slice.platform;
+                return (
+                  <circle
+                    key={slice.platform}
+                    cx="90"
+                    cy="90"
+                    r={slice.radius}
+                    fill="none"
+                    stroke={slice.color}
+                    strokeWidth={isSelected ? 28 : 24}
+                    strokeDasharray={slice.dashArray}
+                    strokeDashoffset={slice.dashOffset}
+                    transform="rotate(-90 90 90)"
+                    opacity={hoveredSource && !isSelected ? 0.45 : 1}
+                    className="adm-doughnut-slice"
+                    tabIndex={0}
+                    onMouseEnter={() => setHoveredSource(slice.platform)}
+                    onFocus={() => setHoveredSource(slice.platform)}
+                    onMouseLeave={() => setHoveredSource(null)}
+                    onClick={() => onSelectPlatform?.(slice.platform)}
+                  />
+                );
+              })}
+            </svg>
+            <div className="adm-doughnut-center">
+              <strong>
+                {(highlighted ? highlighted.value : slices.total).toLocaleString('en-IN')}
+              </strong>
+              <span>{highlighted ? highlighted.platform : 'Total Visitors'}</span>
+            </div>
+          </div>
+
+          <ul className="adm-doughnut-legend">
+            {slices.items.map((slice) => {
+              const active = activePlatform === slice.platform;
+              return (
+                <li key={slice.platform}>
+                  <button
+                    type="button"
+                    className={active ? 'adm-legend-btn is-active' : 'adm-legend-btn'}
+                    onMouseEnter={() => setHoveredSource(slice.platform)}
+                    onMouseLeave={() => setHoveredSource(null)}
+                    onClick={() => onSelectPlatform?.(slice.platform)}
+                  >
+                    <span className="adm-legend-left">
+                      <span
+                        className="adm-legend-dot"
+                        style={{ backgroundColor: slice.color }}
+                        aria-hidden="true"
+                      />
+                      <PlatformGlyph platform={slice.platform} />
+                      <span>{slice.platform}</span>
+                    </span>
+                    <span className="adm-legend-nums">
+                      <strong>{slice.value.toLocaleString('en-IN')}</strong> ({slice.percent}%)
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export default function AnalyticsCharts({
+  dailySeries = [],
+  platformStats = [],
+  activePlatform = 'ALL',
+  onSelectPlatform,
+}) {
+  return (
+    <div className="adm-charts-grid">
+      <DailyViewsLineGraph dailySeries={dailySeries} />
+      <SourceDoughnutChart
+        platformStats={platformStats}
+        activePlatform={activePlatform}
+        onSelectPlatform={onSelectPlatform}
+      />
+    </div>
   );
 }

@@ -86,24 +86,32 @@ async function resolveCallerIdentity(
     return { isOwner: true, authorizedIdentity: null };
   }
 
-  // Verified consented OAuth profile (only when visitor explicitly signed in)
+  // Verified consented OAuth profile (strictly separate from referral source)
   const primaryIdentity = identities[0];
   const idData = (primaryIdentity?.identity_data ?? {}) as Record<string, unknown>;
+  const metadata = (fullUser.user_metadata ?? {}) as Record<string, unknown>;
+  const rawNameCandidates = [
+    idData.full_name,
+    idData.name,
+    idData.display_name,
+    [idData.given_name, idData.family_name].filter(Boolean).join(' '),
+    metadata.full_name,
+    metadata.name,
+  ];
+  const resolvedName =
+    rawNameCandidates
+      .map((val) => (typeof val === 'string' ? val.trim() : ''))
+      .find(Boolean) ?? null;
+
   const consentedProfile = primaryIdentity
     ? {
-        provider: primaryIdentity.provider ?? 'oauth',
-        name: typeof idData.full_name === 'string'
-          ? idData.full_name
-          : typeof idData.name === 'string'
-          ? idData.name
-          : null,
-        avatarUrl: typeof idData.avatar_url === 'string' ? idData.avatar_url : null,
-        company: typeof idData.company === 'string' ? idData.company : null,
-        publicProfileId:
-          typeof idData.user_name === 'string'
-            ? idData.user_name
-            : typeof idData.preferred_username === 'string'
-            ? idData.preferred_username
+        loginProvider: primaryIdentity.provider ?? 'oauth',
+        name: resolvedName,
+        avatarUrl:
+          typeof idData.avatar_url === 'string'
+            ? idData.avatar_url
+            : typeof idData.picture === 'string'
+            ? idData.picture
             : null,
       }
     : null;
@@ -116,13 +124,25 @@ function normalizePlatform(rawPlatform: unknown, referrerHost: string, utmSource
     return rawPlatform;
   }
   const source = `${utmSource} ${referrerHost}`.toLowerCase();
-  if (source.includes('linkedin') || source.includes('lnkd.in')) return 'LinkedIn';
+  if (
+    source.includes('linkedin') ||
+    source.includes('lnkd.in') ||
+    source.includes('com.linkedin.android')
+  ) {
+    return 'LinkedIn';
+  }
   if (source.includes('naukri')) return 'Naukri';
   if (source.includes('indeed')) return 'Indeed';
   if (source.includes('github')) return 'GitHub';
-  if (source.includes('google')) return 'Google';
+  if (
+    /(^|[.\s])google\./.test(source) ||
+    source.trim() === 'google' ||
+    source.includes('com.google.android')
+  ) {
+    return 'Google';
+  }
   if (source.includes('whatsapp') || source.includes('wa.me')) return 'WhatsApp';
-  if (source.includes('instagram')) return 'Instagram';
+  if (source.includes('instagram') || source.includes('ig.me')) return 'Instagram';
   if (!referrerHost && !utmSource) return 'Direct';
   return 'Unknown';
 }

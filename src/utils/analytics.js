@@ -4,9 +4,9 @@ const SESSION_STORAGE_KEY = 'hrs_portfolio_session_key';
 export const PLATFORMS = [
   { id: 'LinkedIn', label: 'LinkedIn', color: '#0a66c2' },
   { id: 'Naukri', label: 'Naukri', color: '#275df5' },
-  { id: 'Indeed', label: 'Indeed', color: '#2164f3' },
-  { id: 'GitHub', label: 'GitHub', color: '#24292f' },
-  { id: 'Google', label: 'Google', color: '#4285f4' },
+  { id: 'Indeed', label: 'Indeed', color: '#0284c7' },
+  { id: 'GitHub', label: 'GitHub', color: '#1e293b' },
+  { id: 'Google', label: 'Google', color: '#2563eb' },
   { id: 'WhatsApp', label: 'WhatsApp', color: '#16a34a' },
   { id: 'Instagram', label: 'Instagram', color: '#db2777' },
   { id: 'Direct', label: 'Direct', color: '#0891b2' },
@@ -57,11 +57,23 @@ export function getOrCreateSessionKey() {
 function classifySourceString(candidate) {
   const value = String(candidate || '').toLowerCase().trim();
   if (!value) return null;
-  if (value.includes('linkedin') || value.includes('lnkd.in')) return 'LinkedIn';
+  if (
+    value.includes('linkedin') ||
+    value.includes('lnkd.in') ||
+    value.includes('com.linkedin.android')
+  ) {
+    return 'LinkedIn';
+  }
   if (value.includes('naukri')) return 'Naukri';
   if (value.includes('indeed')) return 'Indeed';
   if (value.includes('github') || value.includes('gist.github')) return 'GitHub';
-  if (/(^|\.)google\./.test(value) || value === 'google') return 'Google';
+  if (
+    /(^|\.)google\./.test(value) ||
+    value === 'google' ||
+    value.includes('com.google.android')
+  ) {
+    return 'Google';
+  }
   if (value.includes('whatsapp') || value.includes('wa.me')) return 'WhatsApp';
   if (value.includes('instagram') || value.includes('ig.me')) return 'Instagram';
   return null;
@@ -73,7 +85,12 @@ export function detectReferralSource({
   currentHostname = typeof window !== 'undefined' ? window.location.hostname : '',
 } = {}) {
   const params = new URLSearchParams(search || '');
-  const utmSource = (params.get('utm_source') || params.get('ref') || '').trim();
+  const utmSource = (
+    params.get('utm_source') ||
+    params.get('ref') ||
+    params.get('source') ||
+    ''
+  ).trim();
   const utmMedium = (params.get('utm_medium') || '').trim();
   const utmCampaign = (params.get('utm_campaign') || '').trim();
 
@@ -202,4 +219,37 @@ export function isOwnerGitHubUser(user) {
     process.env.REACT_APP_OWNER_GITHUB_USERNAME ?? 'hariramshankar1910'
   ).toLowerCase();
   return Boolean(githubIdentity) && username === targetOwner;
+}
+
+export function normalizeVisitorRecord(visitor) {
+  const rawDisplay =
+    typeof visitor?.displayName === 'string'
+      ? visitor.displayName.trim()
+      : typeof visitor?.authorized_identity?.name === 'string'
+      ? visitor.authorized_identity.name.trim()
+      : '';
+
+  const rawAvatar =
+    rawDisplay && typeof visitor?.avatarUrl === 'string'
+      ? visitor.avatarUrl.trim()
+      : rawDisplay && typeof visitor?.authorized_identity?.avatarUrl === 'string'
+      ? visitor.authorized_identity.avatarUrl.trim()
+      : null;
+
+  return {
+    displayName: rawDisplay || 'Anonymous',
+    avatarUrl: rawAvatar || null,
+    referralSource: String(
+      visitor?.referralSource || visitor?.last_platform || 'Direct'
+    ),
+    lastSeenAt: visitor?.lastSeenAt || visitor?.last_seen_at || null,
+  };
+}
+
+export function sortVisitorsLatestFirst(visitors = []) {
+  return [...visitors].sort((a, b) => {
+    const aTime = Date.parse(a?.lastSeenAt || a?.last_seen_at || '') || 0;
+    const bTime = Date.parse(b?.lastSeenAt || b?.last_seen_at || '') || 0;
+    return bTime - aTime;
+  });
 }
