@@ -1,14 +1,16 @@
 {
   "name": "hariram-shankar-g",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "homepage": "https://hariramshankar1910.github.io/portfolio",
   "dependencies": {
     "@react-google-maps/api": "^2.20.8",
+    "@supabase/supabase-js": "^2.109.0",
     "@testing-library/jest-dom": "^5.17.0",
     "@testing-library/react": "^13.4.0",
     "@testing-library/user-event": "^13.5.0",
     "bootstrap": "^5.3.3",
+    "lucide-react": "^1.96.0",
     "react": "^18.3.1",
     "react-bootstrap": "^2.10.9",
     "react-bootstrap-icons": "^1.11.5",

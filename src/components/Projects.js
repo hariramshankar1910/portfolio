@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useAnalytics } from '../context/AnalyticsContext';
 import { projects } from '../data/portfolioData';
 import Icon from './Icon';
 
@@ -296,6 +297,7 @@ function Projects() {
   const [announcement, setAnnouncement] = useState('');
   const [focusTarget, setFocusTarget] = useState(null);
   const bodyRefs = useRef({});
+  const { trackEvent } = useAnalytics();
 
   useEffect(() => {
     if (!focusTarget) return;
@@ -311,6 +313,7 @@ function Projects() {
   const handleSelectProject = (project) => {
     setActiveProject(project.id);
     setAnnouncement(`Showing ${project.title}`);
+    trackEvent('project_view', project.id);
   };
 
   const handleDemoAction = (projectId, action, fromResetBar) => {
@@ -318,6 +321,7 @@ function Projects() {
     setSteps((prev) => ({ ...prev, [projectId]: nextStep }));
     const footerText = getDemoFooterText(projectId, nextStep);
     setAnnouncement(`${action === 'reset' ? 'Example reset. ' : ''}${footerText}`);
+    trackEvent('project_view', projectId);
     if (!fromResetBar) {
       setFocusTarget({ projectId, action, nextStep });
     }

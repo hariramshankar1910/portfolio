@@ -1,9 +1,13 @@
 import React from 'react';
 import portIllustration from '../assets/port-illustration.webp';
+import { useAnalytics } from '../context/AnalyticsContext';
 import { profile } from '../data/portfolioData';
 import Icon from './Icon';
+import ViewCounter from './ViewCounter';
 
 function Hero() {
+  const { totalViews, viewsLoaded, trackEvent } = useAnalytics();
+
   return (
     <section id="home" className="wrap hero" aria-labelledby="name">
       <div className="intro">
@@ -14,6 +18,8 @@ function Hero() {
             <Icon name="pin" />
             {profile.location}
           </span>
+          <i />
+          <ViewCounter count={totalViews} loading={!viewsLoaded} />
         </div>
         <h1 id="name">{profile.name}</h1>
         <p className="role">{profile.role}</p>
@@ -23,7 +29,11 @@ function Hero() {
             <Icon name="grid" />
             View projects
           </a>
-          <a className="button" href={`mailto:${profile.email}`}>
+          <a
+            className="button"
+            href={`mailto:${profile.email}`}
+            onClick={() => trackEvent('contact_click')}
+          >
             <Icon name="mail" />
             Email me
           </a>
@@ -34,6 +44,7 @@ function Hero() {
               rel="noopener noreferrer"
               aria-label="GitHub profile"
               title="GitHub"
+              onClick={() => trackEvent('contact_click')}
             >
               <Icon name="github" />
             </a>
@@ -43,6 +54,7 @@ function Hero() {
               rel="noopener noreferrer"
               aria-label="LinkedIn profile"
               title="LinkedIn"
+              onClick={() => trackEvent('contact_click')}
             >
               <Icon name="linkedin" />
             </a>
