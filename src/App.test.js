@@ -11,6 +11,8 @@ import App, { PortfolioContent } from './App';
 import AdminDashboard from './components/AdminDashboard';
 import {
   AnalyticsProvider,
+  extractOAuthCallbackError,
+  hasOAuthCallbackParams,
   resetRecordedSessionsForTest,
 } from './context/AnalyticsContext';
 import {
@@ -265,6 +267,27 @@ describe('Hariram Shankar G Portfolio', () => {
         'contact_click:',
       ]);
     });
+  });
+
+  test('handles OAuth callback params, errors, and hash routing cleanly', () => {
+    expect(hasOAuthCallbackParams('?code=abc123', '')).toBe(true);
+    expect(hasOAuthCallbackParams('', '#access_token=tok&token_type=bearer')).toBe(
+      true
+    );
+    expect(hasOAuthCallbackParams('', '#/admin')).toBe(false);
+    expect(
+      extractOAuthCallbackError('?error=access_denied&error_description=User+denied', '')
+    ).toBe('User denied');
+
+    window.history.replaceState({}, '', '/portfolio/?error_description=Access+denied');
+    render(<App />);
+
+    expect(
+      screen.getByRole('heading', { name: /Portfolio Analytics Vault/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText('Access denied')).toBeInTheDocument();
+
+    window.history.replaceState({}, '', '/portfolio/');
   });
 
   test('protects admin vault behind GitHub OAuth sign-in when unauthenticated', () => {

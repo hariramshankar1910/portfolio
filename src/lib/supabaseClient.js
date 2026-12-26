@@ -12,6 +12,8 @@ export const isSupabaseConfigured = Boolean(supabaseUrl && supabasePublishableKe
 export const supabase = isSupabaseConfigured
   ? createClient(supabaseUrl, supabasePublishableKey, {
       auth: {
+        flowType: 'pkce',
+        storageKey: 'hrs_portfolio_auth',
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,

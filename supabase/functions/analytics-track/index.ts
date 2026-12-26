@@ -2,10 +2,13 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@^2/cors';
 
+const OWNER_USER_UUID = (
+  Deno.env.get('OWNER_SUPABASE_USER_ID') ??
+  'd7d01948-c47d-4549-b61e-ec778db9d5ae'
+).toLowerCase();
 const OWNER_GITHUB_USERNAME = (
   Deno.env.get('OWNER_GITHUB_USERNAME') ?? 'hariramshankar1910'
 ).toLowerCase();
-const OWNER_GITHUB_ID = Deno.env.get('OWNER_GITHUB_ID') ?? '';
 
 const VALID_PLATFORMS = new Set([
   'LinkedIn',
@@ -68,19 +71,18 @@ async function resolveCallerIdentity(
     userData.user.id
   );
   const fullUser = adminUserData?.user ?? userData.user;
+  const userUuid = String(fullUser.id ?? '').toLowerCase();
   const identities = Array.isArray(fullUser.identities) ? fullUser.identities : [];
   const githubIdentity = identities.find((item) => item.provider === 'github');
   const ghData = (githubIdentity?.identity_data ?? {}) as Record<string, unknown>;
   const ghUsername = String(
     ghData.user_name ?? ghData.preferred_username ?? ''
   ).toLowerCase();
-  const ghId = String(githubIdentity?.id ?? ghData.sub ?? '');
 
   const isOwner =
     Boolean(githubIdentity) &&
-    ((OWNER_GITHUB_ID && ghId === OWNER_GITHUB_ID) ||
-      ghUsername === OWNER_GITHUB_USERNAME ||
-      fullUser.app_metadata?.role === 'owner');
+    userUuid === OWNER_USER_UUID &&
+    ghUsername === OWNER_GITHUB_USERNAME;
 
   if (isOwner) {
     return { isOwner: true, authorizedIdentity: null };

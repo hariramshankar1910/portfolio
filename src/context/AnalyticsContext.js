@@ -20,11 +20,14 @@ import {
   parseClientEnvironment,
 } from '../utils/analytics';
 
+const OAUTH_RETURN_KEY = 'hrs_oauth_return_admin';
+
 const AnalyticsContext = createContext({
   totalViews: null,
   viewsLoaded: false,
   session: null,
   authLoading: false,
+  oauthCallbackError: '',
   isOwner: false,
   isAdminRoute: false,
   navigateToAdmin: () => {},
@@ -42,9 +45,53 @@ function isTestEnvironment() {
   return typeof process !== 'undefined' && process.env.NODE_ENV === 'test';
 }
 
+export function extractOAuthCallbackError(
+  search = typeof window !== 'undefined' ? window.location.search : '',
+  hash = typeof window !== 'undefined' ? window.location.hash : ''
+) {
+  const searchParams = new URLSearchParams(search || '');
+  const hashQuery = String(hash || '').replace(/^#\/?(?:admin)?\??/, '');
+  const hashParams = new URLSearchParams(hashQuery);
+  const rawErr =
+    searchParams.get('error_description') ||
+    hashParams.get('error_description') ||
+    searchParams.get('error') ||
+    hashParams.get('error') ||
+    '';
+  return rawErr.trim();
+}
+
+export function hasOAuthCallbackParams(
+  search = typeof window !== 'undefined' ? window.location.search : '',
+  hash = typeof window !== 'undefined' ? window.location.hash : ''
+) {
+  const searchParams = new URLSearchParams(search || '');
+  if (searchParams.has('code') || searchParams.has('error') || searchParams.has('error_description')) {
+    return true;
+  }
+  const h = String(hash || '');
+  if (
+    h.includes('access_token=') ||
+    h.includes('refresh_token=') ||
+    h.includes('error_description=') ||
+    h.includes('error=')
+  ) {
+    return true;
+  }
+  try {
+    return window.sessionStorage.getItem(OAUTH_RETURN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 function readAdminHash() {
   if (typeof window === 'undefined') return false;
-  return window.location.hash === '#/admin' || window.location.hash.startsWith('#/admin?');
+  return (
+    window.location.hash === '#/admin' ||
+    window.location.hash.startsWith('#/admin?') ||
+    hasOAuthCallbackParams()
+  );
 }
 
 export function AnalyticsProvider({
@@ -56,6 +103,9 @@ export function AnalyticsProvider({
   const [totalViews, setTotalViews] = useState(initialTotalViews);
   const [viewsLoaded, setViewsLoaded] = useState(initialTotalViews !== null);
   const [session, setSession] = useState(initialSession);
+  const [oauthCallbackError, setOauthCallbackError] = useState(() =>
+    extractOAuthCallbackError()
+  );
   const [authLoading, setAuthLoading] = useState(
     !initialSession && Boolean(supabase) && !isTestEnvironment()
   );
@@ -162,7 +212,7 @@ export function AnalyticsProvider({
     }
   }, [tracker]);
 
-  // Synchronize auth session first so owner visits are excluded automatically
+  // Synchronize auth session, restore persisted PKCE session on refresh, and clean OAuth callback URLs
   useEffect(() => {
     if (isTestEnvironment() || !supabase || initialSession) {
       setAuthLoading(false);
@@ -170,22 +220,56 @@ export function AnalyticsProvider({
     }
 
     let mounted = true;
+
+    const cleanCallbackUrl = () => {
+      try {
+        window.sessionStorage.removeItem(OAUTH_RETURN_KEY);
+      } catch {
+        // Ignore storage restriction
+      }
+      if (typeof window !== 'undefined' && hasOAuthCallbackParams()) {
+        window.history.replaceState?.(
+          null,
+          '',
+          `${window.location.pathname}#/admin`
+        );
+        setIsAdminRoute(true);
+      }
+    };
+
+    const callbackErr = extractOAuthCallbackError();
+    if (callbackErr) {
+      setOauthCallbackError(callbackErr);
+      cleanCallbackUrl();
+    }
+
     supabase.auth
       .getSession()
-      .then(({ data }) => {
+      .then(({ data, error }) => {
         if (!mounted) return;
-        setSession(data?.session ?? null);
+        if (error) {
+          setOauthCallbackError(error.message);
+        }
+        const activeSession = data?.session ?? null;
+        setSession(activeSession);
         setAuthLoading(false);
+        if (activeSession && hasOAuthCallbackParams()) {
+          setOauthCallbackError('');
+          cleanCallbackUrl();
+        }
       })
       .catch(() => {
         if (mounted) setAuthLoading(false);
       });
 
     const { data: subscriptionData } = supabase.auth.onAuthStateChange(
-      (_event, nextSession) => {
-        if (mounted) {
-          setSession(nextSession ?? null);
-          setAuthLoading(false);
+      (event, nextSession) => {
+        if (!mounted) return;
+        setSession(nextSession ?? null);
+        setAuthLoading(false);
+        if (event === 'SIGNED_IN' && nextSession) {
+          setOauthCallbackError('');
+          cleanCallbackUrl();
         }
       }
     );
@@ -349,17 +433,40 @@ export function AnalyticsProvider({
     if (!supabase) {
       throw new Error('Supabase client is not configured');
     }
+    setOauthCallbackError('');
+    try {
+      window.sessionStorage.setItem(OAUTH_RETURN_KEY, '1');
+    } catch {
+      // Ignore storage restriction
+    }
     const redirectTo = `${window.location.origin}${window.location.pathname}#/admin`;
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'github',
-      options: { redirectTo },
+      options: {
+        redirectTo,
+        scopes: 'read:user user:email',
+      },
     });
-    if (error) throw error;
+    if (error) {
+      try {
+        window.sessionStorage.removeItem(OAUTH_RETURN_KEY);
+      } catch {
+        // Ignore storage restriction
+      }
+      throw error;
+    }
   }, []);
 
   const signOutOwner = useCallback(async () => {
-    if (!supabase) return;
-    await supabase.auth.signOut();
+    try {
+      window.sessionStorage.removeItem(OAUTH_RETURN_KEY);
+    } catch {
+      // Ignore storage restriction
+    }
+    setOauthCallbackError('');
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
     setSession(null);
   }, []);
 
@@ -369,6 +476,7 @@ export function AnalyticsProvider({
       viewsLoaded,
       session,
       authLoading,
+      oauthCallbackError,
       isOwner,
       isAdminRoute,
       navigateToAdmin,
@@ -384,6 +492,7 @@ export function AnalyticsProvider({
       isOwner,
       navigateToAdmin,
       navigateToPortfolio,
+      oauthCallbackError,
       refreshTotalViews,
       session,
       signInWithGitHub,

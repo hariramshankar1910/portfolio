@@ -52,6 +52,7 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
   const {
     session,
     authLoading,
+    oauthCallbackError,
     navigateToPortfolio,
     signInWithGitHub,
     signOutOwner,
@@ -141,8 +142,11 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
   useEffect(() => {
     if (adminFetcher || (!initialData && session?.access_token)) {
       loadAnalytics();
+    } else if (!adminFetcher && !initialData && !session) {
+      setData(null);
+      setError('');
     }
-  }, [adminFetcher, initialData, loadAnalytics, session?.access_token]);
+  }, [adminFetcher, initialData, loadAnalytics, session, session?.access_token]);
 
   // Real-time Supabase updates triggered via aggregate table signal while individual rows stay owner-only
   useEffect(() => {
@@ -231,7 +235,9 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
             source-wise breakdowns, and live visitor activity. Public portfolio access stays open
             without mandatory visitor login.
           </p>
-          {authError ? <div className="adm-alert">{authError}</div> : null}
+          {oauthCallbackError || authError ? (
+            <div className="adm-alert">{oauthCallbackError || authError}</div>
+          ) : null}
           <div className="adm-auth-actions">
             <button type="button" className="adm-btn-primary" onClick={handleGitHubLogin}>
               <PlatformGlyph platform="GitHub" />
