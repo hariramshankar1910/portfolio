@@ -7,6 +7,9 @@ export const OWNER_GITHUB_USERNAME = (
   process.env.REACT_APP_OWNER_GITHUB_USERNAME ?? 'hariramshankar1910'
 ).toLowerCase();
 
+export const ADMIN_EMAIL =
+  process.env.REACT_APP_ADMIN_EMAIL ?? 'hariram19102000@gmail.com';
+
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabasePublishableKey);
 
 export const supabase = isSupabaseConfigured

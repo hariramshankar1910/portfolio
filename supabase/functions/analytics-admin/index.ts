@@ -108,15 +108,26 @@ Deno.serve(async (req: Request) => {
       ghData.user_name ?? ghData.preferred_username ?? ''
     ).toLowerCase();
 
-    const isOwner =
+    const isOwnerMatch =
       Boolean(githubIdentity) &&
       userUuid === OWNER_USER_UUID &&
       ghUsername === OWNER_GITHUB_USERNAME;
 
+    const { data: adminRow } = await supabaseAdmin
+      .from('admin_users')
+      .select('user_id')
+      .eq('user_id', fullUser.id)
+      .maybeSingle();
+
+    const isOwner =
+      Boolean(adminRow) ||
+      isOwnerMatch ||
+      fullUser.app_metadata?.role === 'admin';
+
     if (!isOwner) {
       return jsonResponse(
         {
-          error: 'Forbidden: Only the portfolio owner GitHub account can access analytics',
+          error: 'Forbidden: Only authorized administrators can access analytics',
         },
         403
       );
@@ -348,6 +359,7 @@ Deno.serve(async (req: Request) => {
           (typeof ghData.name === 'string' && ghData.name) ||
           (typeof fullUser.user_metadata?.full_name === 'string' &&
             fullUser.user_metadata.full_name) ||
+          fullUser.email ||
           'Hariram Shankar G',
         avatarUrl: typeof ghData.avatar_url === 'string' ? ghData.avatar_url : null,
       },

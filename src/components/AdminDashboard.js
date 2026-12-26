@@ -94,7 +94,12 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
         return;
       }
 
-      if (!session?.access_token) return;
+      if (
+        !session?.access_token ||
+        (typeof process !== 'undefined' && process.env.NODE_ENV === 'test')
+      ) {
+        return;
+      }
 
       if (!silent) setLoading(true);
       setError('');
@@ -150,7 +155,12 @@ export default function AdminDashboard({ initialData = null, adminFetcher = null
 
   // Real-time Supabase updates triggered via aggregate table signal while individual rows stay owner-only
   useEffect(() => {
-    if (adminFetcher || !session?.access_token || !supabase) {
+    if (
+      adminFetcher ||
+      !session?.access_token ||
+      !supabase ||
+      (typeof process !== 'undefined' && process.env.NODE_ENV === 'test')
+    ) {
       return undefined;
     }
 

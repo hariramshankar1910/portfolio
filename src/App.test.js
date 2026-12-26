@@ -269,7 +269,7 @@ describe('Hariram Shankar G Portfolio', () => {
     });
   });
 
-  test('handles OAuth callback params, errors, and hash routing cleanly', () => {
+  test('handles OAuth callback params, errors, and blocks unauthorized direct route access cleanly', () => {
     expect(hasOAuthCallbackParams('?code=abc123', '')).toBe(true);
     expect(hasOAuthCallbackParams('', '#access_token=tok&token_type=bearer')).toBe(
       true
@@ -283,29 +283,134 @@ describe('Hariram Shankar G Portfolio', () => {
     render(<App />);
 
     expect(
-      screen.getByRole('heading', { name: /Portfolio Analytics Vault/i })
+      screen.getByRole('heading', { name: /Unauthorized Direct Access Blocked/i })
     ).toBeInTheDocument();
     expect(screen.getByText('Access denied')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
 
     window.history.replaceState({}, '', '/portfolio/');
   });
 
-  test('protects admin vault behind GitHub OAuth sign-in when unauthenticated', () => {
+  test('protects /#/admin against unauthorized direct URL access and wrong-role accounts', () => {
     window.location.hash = '#/admin';
-    render(<App />);
+    const { unmount } = render(<App />);
 
     expect(
-      screen.getByRole('heading', { name: /Portfolio Analytics Vault/i })
+      screen.getByRole('heading', { name: /Unauthorized Direct Access Blocked/i })
     ).toBeInTheDocument();
-    expect(screen.getByText(/Owner Only/i)).toBeInTheDocument();
+    expect(screen.getByText(/Protected Route/i)).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: /Sign in with GitHub/i })
+      screen.getByRole('button', { name: /Unlock Dashboard/i })
     ).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Back to portfolio/i }));
     expect(
       screen.getByRole('heading', { name: /Hariram Shankar\s+G/i })
     ).toBeInTheDocument();
+
+    unmount();
+    window.location.hash = '#/admin';
+    render(
+      <App
+        initialSession={{ access_token: 'non-admin-jwt', user: { id: 'user-999' } }}
+        initialIsAdmin={false}
+      />
+    );
+    expect(
+      screen.getByRole('heading', { name: /Administrator Access Required/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Sign out & switch account/i })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  test('footer lock icon opens login modal, handles incorrect password, succeeds for admin, restores on refresh, and logs out', async () => {
+    const adminSession = {
+      access_token: 'valid-admin-jwt',
+      user: { id: 'd7d01948-c47d-4549-b61e-ec778db9d5ae', email: 'hariram19102000@gmail.com' },
+    };
+
+    const signOutMock = jest.fn(async () => {});
+    const authAdapter = {
+      signInWithPassword: jest.fn(async ({ password }) => {
+        if (password === 'wrong-pass') {
+          throw new Error('Invalid administrator credentials. Please try again.');
+        }
+        return adminSession;
+      }),
+      verifyAdmin: jest.fn(async (sess) => sess?.user?.id === adminSession.user.id),
+      getSession: jest.fn(async () => null),
+      signOut: signOutMock,
+    };
+
+    const { unmount } = render(<App authAdapter={authAdapter} />);
+
+    // Footer lock icon button with Admin Access tooltip
+    const lockButton = screen.getByRole('button', { name: /Admin Access/i });
+    expect(lockButton).toHaveAttribute('data-tooltip', 'Admin Access');
+    fireEvent.click(lockButton);
+
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Unlock Portfolio Analytics')).toBeInTheDocument();
+
+    // Show / Hide password toggle
+    const passwordInput = within(dialog).getByPlaceholderText(
+      /Enter administrator password/i
+    );
+    expect(passwordInput).toHaveAttribute('type', 'password');
+    fireEvent.click(within(dialog).getByRole('button', { name: /Show password/i }));
+    expect(passwordInput).toHaveAttribute('type', 'text');
+    fireEvent.click(within(dialog).getByRole('button', { name: /Hide password/i }));
+    expect(passwordInput).toHaveAttribute('type', 'password');
+
+    // Incorrect password attempt stays blocked in modal
+    fireEvent.change(passwordInput, { target: { value: 'wrong-pass' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Unlock Dashboard/i }));
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(
+        /Invalid administrator credentials/i
+      );
+    });
+    expect(window.location.hash).not.toBe('#/admin');
+
+    // Valid password logs in, checks admin authorization, and redirects to /#/admin
+    fireEvent.change(passwordInput, { target: { value: 'correct-admin-pass' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Unlock Dashboard/i }));
+
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/admin');
+    });
+    expect(
+      screen.getByRole('heading', { name: /Visitor Analytics Dashboard/i })
+    ).toBeInTheDocument();
+
+    // Logout clears session and navigates cleanly back to portfolio
+    fireEvent.click(screen.getByRole('button', { name: /Sign out/i }));
+    await waitFor(() => {
+      expect(signOutMock).toHaveBeenCalledTimes(1);
+      expect(
+        screen.getByRole('heading', { name: /Hariram Shankar\s+G/i })
+      ).toBeInTheDocument();
+    });
+
+    // Simulate page refresh while persisted admin session is active on /#/admin
+    unmount();
+    window.location.hash = '#/admin';
+    const refreshAdapter = {
+      getSession: jest.fn(async () => adminSession),
+      verifyAdmin: jest.fn(async () => true),
+      signOut: signOutMock,
+    };
+
+    render(<App authAdapter={refreshAdapter} />);
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /Visitor Analytics Dashboard/i })
+      ).toBeInTheDocument();
+    });
   });
 
   test('excludes authenticated owner visits and recognizes only verified owner GitHub identity', async () => {

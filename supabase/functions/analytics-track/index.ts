@@ -79,10 +79,21 @@ async function resolveCallerIdentity(
     ghData.user_name ?? ghData.preferred_username ?? ''
   ).toLowerCase();
 
-  const isOwner =
+  const isOwnerMatch =
     Boolean(githubIdentity) &&
     userUuid === OWNER_USER_UUID &&
     ghUsername === OWNER_GITHUB_USERNAME;
+
+  const { data: adminRow } = await supabaseAdmin
+    .from('admin_users')
+    .select('user_id')
+    .eq('user_id', fullUser.id)
+    .maybeSingle();
+
+  const isOwner =
+    Boolean(adminRow) ||
+    isOwnerMatch ||
+    fullUser.app_metadata?.role === 'admin';
 
   if (isOwner) {
     return { isOwner: true, authorizedIdentity: null };

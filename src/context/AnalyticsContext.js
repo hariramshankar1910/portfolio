@@ -27,13 +27,19 @@ const AnalyticsContext = createContext({
   viewsLoaded: false,
   session: null,
   authLoading: false,
+  adminCheckLoading: false,
   oauthCallbackError: '',
+  isAdmin: false,
   isOwner: false,
   isAdminRoute: false,
+  isLoginModalOpen: false,
+  openLoginModal: () => {},
+  closeLoginModal: () => {},
   navigateToAdmin: () => {},
   navigateToPortfolio: () => {},
   trackEvent: () => {},
   refreshTotalViews: () => {},
+  signInWithAdminPassword: () => Promise.resolve(),
   signInWithGitHub: () => Promise.resolve(),
   signOutOwner: () => Promise.resolve(),
 });
@@ -66,7 +72,11 @@ export function hasOAuthCallbackParams(
   hash = typeof window !== 'undefined' ? window.location.hash : ''
 ) {
   const searchParams = new URLSearchParams(search || '');
-  if (searchParams.has('code') || searchParams.has('error') || searchParams.has('error_description')) {
+  if (
+    searchParams.has('code') ||
+    searchParams.has('error') ||
+    searchParams.has('error_description')
+  ) {
     return true;
   }
   const h = String(hash || '');
@@ -97,8 +107,10 @@ function readAdminHash() {
 export function AnalyticsProvider({
   children,
   tracker,
+  authAdapter = null,
   initialTotalViews = null,
   initialSession = null,
+  initialIsAdmin = null,
 }) {
   const [totalViews, setTotalViews] = useState(initialTotalViews);
   const [viewsLoaded, setViewsLoaded] = useState(initialTotalViews !== null);
@@ -106,22 +118,46 @@ export function AnalyticsProvider({
   const [oauthCallbackError, setOauthCallbackError] = useState(() =>
     extractOAuthCallbackError()
   );
+  const [isAdmin, setIsAdmin] = useState(() => {
+    if (initialIsAdmin !== null) return Boolean(initialIsAdmin);
+    if (initialSession?.user) {
+      return (
+        isOwnerGitHubUser(initialSession.user) ||
+        initialSession.user.app_metadata?.role === 'admin'
+      );
+    }
+    return false;
+  });
   const [authLoading, setAuthLoading] = useState(
-    !initialSession && Boolean(supabase) && !isTestEnvironment()
+    !initialSession &&
+      Boolean(authAdapter?.getSession || (supabase && !isTestEnvironment()))
   );
+  const [adminCheckLoading, setAdminCheckLoading] = useState(false);
   const [isAdminRoute, setIsAdminRoute] = useState(readAdminHash);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
 
   const visitorIdRef = useRef('');
   const sessionKeyRef = useRef('');
   const startedAtRef = useRef(Date.now());
   const sentProjectsRef = useRef(new Set());
 
-  const isOwner = useMemo(() => isOwnerGitHubUser(session?.user), [session]);
+  const isOwner = useMemo(
+    () => Boolean(isAdmin || isOwnerGitHubUser(session?.user)),
+    [isAdmin, session]
+  );
 
   useEffect(() => {
     const onHashChange = () => setIsAdminRoute(readAdminHash());
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const openLoginModal = useCallback(() => {
+    setIsLoginModalOpen(true);
+  }, []);
+
+  const closeLoginModal = useCallback(() => {
+    setIsLoginModalOpen(false);
   }, []);
 
   const navigateToAdmin = useCallback(() => {
@@ -135,6 +171,55 @@ export function AnalyticsProvider({
     setIsAdminRoute(false);
     window.scrollTo?.({ top: 0, behavior: 'smooth' });
   }, []);
+
+  const verifyAdminSession = useCallback(
+    async (candidateSession) => {
+      if (!candidateSession?.user) {
+        setIsAdmin(false);
+        return false;
+      }
+
+      if (authAdapter?.verifyAdmin) {
+        const ok = await authAdapter.verifyAdmin(candidateSession);
+        setIsAdmin(Boolean(ok));
+        return Boolean(ok);
+      }
+
+      if (isTestEnvironment() || !supabase) {
+        const testOk =
+          isOwnerGitHubUser(candidateSession.user) ||
+          candidateSession.user.app_metadata?.role === 'admin';
+        setIsAdmin(testOk);
+        return testOk;
+      }
+
+      setAdminCheckLoading(true);
+      try {
+        // RLS guarantees authenticated users can only read their own row in public.admin_users
+        const { data, error } = await supabase
+          .from('admin_users')
+          .select('user_id, role')
+          .eq('user_id', candidateSession.user.id)
+          .maybeSingle();
+
+        const authorized =
+          (!error && Boolean(data?.user_id)) ||
+          isOwnerGitHubUser(candidateSession.user) ||
+          candidateSession.user.app_metadata?.role === 'admin';
+        setIsAdmin(authorized);
+        return authorized;
+      } catch {
+        const fallback =
+          isOwnerGitHubUser(candidateSession.user) ||
+          candidateSession.user.app_metadata?.role === 'admin';
+        setIsAdmin(fallback);
+        return fallback;
+      } finally {
+        setAdminCheckLoading(false);
+      }
+    },
+    [authAdapter]
+  );
 
   const invokeTrack = useCallback(
     async (payload, options = {}) => {
@@ -212,9 +297,40 @@ export function AnalyticsProvider({
     }
   }, [tracker]);
 
-  // Synchronize auth session, restore persisted PKCE session on refresh, and clean OAuth callback URLs
+  // Synchronize auth session, restore persisted session on refresh, and clean OAuth callback URLs
   useEffect(() => {
-    if (isTestEnvironment() || !supabase || initialSession) {
+    if (initialSession) {
+      setAuthLoading(false);
+      return undefined;
+    }
+
+    if (authAdapter?.getSession) {
+      let active = true;
+      setAuthLoading(true);
+      authAdapter
+        .getSession()
+        .then(async (nextSession) => {
+          if (!active) return;
+          setSession(nextSession ?? null);
+          if (nextSession) {
+            await verifyAdminSession(nextSession);
+          } else {
+            setIsAdmin(false);
+          }
+          setAuthLoading(false);
+        })
+        .catch(() => {
+          if (active) {
+            setIsAdmin(false);
+            setAuthLoading(false);
+          }
+        });
+      return () => {
+        active = false;
+      };
+    }
+
+    if (isTestEnvironment() || !supabase) {
       setAuthLoading(false);
       return undefined;
     }
@@ -245,32 +361,45 @@ export function AnalyticsProvider({
 
     supabase.auth
       .getSession()
-      .then(({ data, error }) => {
+      .then(async ({ data, error }) => {
         if (!mounted) return;
         if (error) {
           setOauthCallbackError(error.message);
         }
         const activeSession = data?.session ?? null;
         setSession(activeSession);
-        setAuthLoading(false);
-        if (activeSession && hasOAuthCallbackParams()) {
-          setOauthCallbackError('');
-          cleanCallbackUrl();
+        if (activeSession) {
+          await verifyAdminSession(activeSession);
+          if (hasOAuthCallbackParams()) {
+            setOauthCallbackError('');
+            cleanCallbackUrl();
+          }
+        } else {
+          setIsAdmin(false);
         }
+        if (mounted) setAuthLoading(false);
       })
       .catch(() => {
-        if (mounted) setAuthLoading(false);
+        if (mounted) {
+          setIsAdmin(false);
+          setAuthLoading(false);
+        }
       });
 
     const { data: subscriptionData } = supabase.auth.onAuthStateChange(
-      (event, nextSession) => {
+      async (event, nextSession) => {
         if (!mounted) return;
         setSession(nextSession ?? null);
-        setAuthLoading(false);
-        if (event === 'SIGNED_IN' && nextSession) {
-          setOauthCallbackError('');
-          cleanCallbackUrl();
+        if (nextSession) {
+          await verifyAdminSession(nextSession);
+          if (event === 'SIGNED_IN') {
+            setOauthCallbackError('');
+            cleanCallbackUrl();
+          }
+        } else {
+          setIsAdmin(false);
         }
+        if (mounted) setAuthLoading(false);
       }
     );
 
@@ -278,11 +407,11 @@ export function AnalyticsProvider({
       mounted = false;
       subscriptionData?.subscription?.unsubscribe();
     };
-  }, [initialSession]);
+  }, [authAdapter, initialSession, verifyAdminSession]);
 
   // Automatically record visit once auth state resolves, deduplicated against StrictMode
   useEffect(() => {
-    if (authLoading) return;
+    if (authLoading || adminCheckLoading) return;
     if (isTestEnvironment() && !tracker) return;
     if (isAdminRoute || isOwner) {
       refreshTotalViews();
@@ -331,7 +460,15 @@ export function AnalyticsProvider({
       .catch(() => {
         refreshTotalViews();
       });
-  }, [authLoading, invokeTrack, isAdminRoute, isOwner, refreshTotalViews, tracker]);
+  }, [
+    adminCheckLoading,
+    authLoading,
+    invokeTrack,
+    isAdminRoute,
+    isOwner,
+    refreshTotalViews,
+    tracker,
+  ]);
 
   // Real-time counter subscription and session duration heartbeats
   useEffect(() => {
@@ -429,7 +566,65 @@ export function AnalyticsProvider({
     [invokeTrack, isAdminRoute, isOwner, tracker]
   );
 
+  const signInWithAdminPassword = useCallback(
+    async ({ email, password }) => {
+      if (authAdapter?.signInWithPassword) {
+        const resultSession = await authAdapter.signInWithPassword({ email, password });
+        const authorized = await verifyAdminSession(resultSession);
+        if (!authorized) {
+          if (authAdapter.signOut) await authAdapter.signOut();
+          setSession(null);
+          setIsAdmin(false);
+          throw new Error(
+            'Access denied: This account does not have administrator privileges.'
+          );
+        }
+        setSession(resultSession);
+        setOauthCallbackError('');
+        setIsLoginModalOpen(false);
+        navigateToAdmin();
+        return;
+      }
+
+      if (!supabase) {
+        throw new Error('Supabase client is not configured');
+      }
+
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (error || !data?.session) {
+        const rawMsg = error?.message || '';
+        if (/invalid login credentials/i.test(rawMsg)) {
+          throw new Error('Invalid administrator credentials. Please try again.');
+        }
+        throw new Error(rawMsg || 'Unable to authenticate administrator.');
+      }
+
+      const authorized = await verifyAdminSession(data.session);
+      if (!authorized) {
+        await supabase.auth.signOut();
+        setSession(null);
+        setIsAdmin(false);
+        throw new Error(
+          'Access denied: This account does not have administrator privileges.'
+        );
+      }
+
+      setSession(data.session);
+      setOauthCallbackError('');
+      setIsLoginModalOpen(false);
+      navigateToAdmin();
+    },
+    [authAdapter, navigateToAdmin, verifyAdminSession]
+  );
+
   const signInWithGitHub = useCallback(async () => {
+    if (authAdapter?.signInWithGitHub) {
+      return authAdapter.signInWithGitHub();
+    }
     if (!supabase) {
       throw new Error('Supabase client is not configured');
     }
@@ -455,7 +650,7 @@ export function AnalyticsProvider({
       }
       throw error;
     }
-  }, []);
+  }, [authAdapter]);
 
   const signOutOwner = useCallback(async () => {
     try {
@@ -464,11 +659,17 @@ export function AnalyticsProvider({
       // Ignore storage restriction
     }
     setOauthCallbackError('');
-    if (supabase) {
+    if (authAdapter?.signOut) {
+      await authAdapter.signOut();
+    } else if (supabase) {
       await supabase.auth.signOut();
     }
     setSession(null);
-  }, []);
+    setIsAdmin(false);
+    setIsLoginModalOpen(false);
+    window.location.hash = '#home';
+    setIsAdminRoute(false);
+  }, [authAdapter]);
 
   const value = useMemo(
     () => ({
@@ -476,25 +677,37 @@ export function AnalyticsProvider({
       viewsLoaded,
       session,
       authLoading,
+      adminCheckLoading,
       oauthCallbackError,
+      isAdmin,
       isOwner,
       isAdminRoute,
+      isLoginModalOpen,
+      openLoginModal,
+      closeLoginModal,
       navigateToAdmin,
       navigateToPortfolio,
       trackEvent,
       refreshTotalViews,
+      signInWithAdminPassword,
       signInWithGitHub,
       signOutOwner,
     }),
     [
+      adminCheckLoading,
       authLoading,
+      closeLoginModal,
+      isAdmin,
       isAdminRoute,
+      isLoginModalOpen,
       isOwner,
       navigateToAdmin,
       navigateToPortfolio,
       oauthCallbackError,
+      openLoginModal,
       refreshTotalViews,
       session,
+      signInWithAdminPassword,
       signInWithGitHub,
       signOutOwner,
       totalViews,

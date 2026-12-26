@@ -1,11 +1,20 @@
 import React from 'react';
+import { Lock } from 'lucide-react';
 import brandMark from '../assets/brandMark.svg';
 import { useAnalytics } from '../context/AnalyticsContext';
 import { profile } from '../data/portfolioData';
 import Icon from './Icon';
 
 function Footer() {
-  const { trackEvent, navigateToAdmin } = useAnalytics();
+  const { trackEvent, session, isAdmin, openLoginModal, navigateToAdmin } = useAnalytics();
+
+  const handleLockClick = () => {
+    if (session && isAdmin) {
+      navigateToAdmin();
+    } else {
+      openLoginModal();
+    }
+  };
 
   return (
     <footer id="contact">
@@ -49,7 +58,7 @@ function Footer() {
             </a>
             <span>© 2026 Hariram Shankar G</span>
           </span>
-          <div>
+          <div className="foot-links">
             <a
               href={profile.githubUrl}
               target="_blank"
@@ -66,17 +75,17 @@ function Footer() {
             >
               LinkedIn
             </a>
-            <a
-              href="#/admin"
-              className="foot-admin-link"
-              onClick={(event) => {
-                event.preventDefault();
-                navigateToAdmin();
-              }}
-            >
-              Analytics
-            </a>
             <a href="#home">Back to top</a>
+            <button
+              type="button"
+              className="foot-lock-btn"
+              onClick={handleLockClick}
+              aria-label="Admin Access"
+              data-tooltip="Admin Access"
+              title="Admin Access"
+            >
+              <Lock size={16} aria-hidden="true" />
+            </button>
           </div>
         </div>
         <p className="foot-privacy">

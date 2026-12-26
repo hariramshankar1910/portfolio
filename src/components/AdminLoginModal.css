@@ -1,0 +1,262 @@
+.adm-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(7, 22, 46, 0.72);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  animation: adm-fade-in 0.18s ease-out;
+}
+
+.adm-modal-dialog {
+  position: relative;
+  width: min(440px, 100%);
+  background: #ffffff;
+  color: #0b1c36;
+  border: 1px solid #d5e2f5;
+  border-radius: 20px;
+  padding: 28px 26px 24px;
+  box-shadow: 0 24px 60px rgba(7, 30, 62, 0.3);
+  animation: adm-slide-up 0.2s ease-out;
+}
+
+.adm-modal-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  color: #516581;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.adm-modal-close:hover {
+  background: #f1f5fb;
+  color: #071e3e;
+}
+
+.adm-modal-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.adm-modal-brand {
+  width: 56px;
+  height: 52px;
+  border-radius: 13px;
+  background: #071e3e;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.adm-modal-head h2 {
+  margin: 5px 0 0;
+  font-size: 1.32rem;
+  letter-spacing: -0.03em;
+  color: #071e3e;
+}
+
+.adm-modal-sub {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: #465871;
+  margin-bottom: 18px;
+}
+
+.adm-modal-form {
+  display: grid;
+  gap: 14px;
+}
+
+.adm-modal-account-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #f5f9ff;
+  border: 1px solid #dce8fa;
+  font-size: 0.83rem;
+  color: #334155;
+}
+
+.adm-modal-account-bar strong {
+  color: #071e3e;
+}
+
+.adm-modal-link-btn {
+  color: #164fd9;
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+.adm-modal-link-btn:hover {
+  text-decoration: underline;
+}
+
+.adm-modal-field {
+  display: grid;
+  gap: 6px;
+}
+
+.adm-modal-field span {
+  font-size: 0.83rem;
+  font-weight: 700;
+  color: #243652;
+}
+
+.adm-modal-field input {
+  width: 100%;
+  height: 44px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 1px solid #c5d4ea;
+  background: #ffffff;
+  color: #0b1c36;
+  font: inherit;
+  font-size: 0.95rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.adm-modal-field input:focus {
+  outline: none;
+  border-color: #164fd9;
+  box-shadow: 0 0 0 3px rgba(22, 79, 217, 0.16);
+}
+
+.adm-modal-pw-wrap {
+  position: relative;
+}
+
+.adm-modal-pw-wrap input {
+  padding-right: 44px;
+}
+
+.adm-modal-pw-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: #516581;
+}
+
+.adm-modal-pw-toggle:hover {
+  background: #f1f5fb;
+  color: #071e3e;
+}
+
+.adm-modal-error {
+  margin: 0;
+}
+
+.adm-modal-submit,
+.adm-modal-oauth {
+  width: 100%;
+  min-height: 44px;
+}
+
+.adm-modal-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 12px;
+  color: #64748b;
+  font-size: 0.8rem;
+}
+
+.adm-modal-divider::before,
+.adm-modal-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #e2e8f0;
+}
+
+@media (prefers-color-scheme: dark) {
+  .adm-modal-dialog {
+    background: #0b1e3b;
+    color: #e6f0ff;
+    border-color: #1f3c69;
+  }
+
+  .adm-modal-head h2,
+  .adm-modal-account-bar strong {
+    color: #ffffff;
+  }
+
+  .adm-modal-sub,
+  .adm-modal-field span,
+  .adm-modal-close,
+  .adm-modal-pw-toggle {
+    color: #b7cae6;
+  }
+
+  .adm-modal-close:hover,
+  .adm-modal-pw-toggle:hover {
+    background: #142f57;
+    color: #ffffff;
+  }
+
+  .adm-modal-account-bar {
+    background: #10294e;
+    border-color: #214275;
+    color: #c8daf5;
+  }
+
+  .adm-modal-link-btn {
+    color: #75e8ff;
+  }
+
+  .adm-modal-field input {
+    background: #071730;
+    border-color: #26487b;
+    color: #ffffff;
+  }
+
+  .adm-modal-divider::before,
+  .adm-modal-divider::after {
+    background: #1e3b68;
+  }
+}
+
+@keyframes adm-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes adm-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-modal-backdrop,
+  .adm-modal-dialog {
+    animation: none !important;
+  }
+}
